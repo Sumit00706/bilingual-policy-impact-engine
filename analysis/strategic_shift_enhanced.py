@@ -4,8 +4,9 @@ Important correctness note:
 - Lexicons include many multi-word phrases (e.g. "yen loan", "joint exercise").
 - Token-by-token lemma matching will never match those phrases.
 
-This module therefore scores primarily against the *cleaned text* using a phrase matcher when possible,
-falling back to token n-grams when spaCy is unavailable.
+This module therefore scores primarily against the *cleaned text* 
+using a phrase matcher when possible,falling back to token n-grams 
+when spaCy is unavailable.
 """
 
 import pandas as pd

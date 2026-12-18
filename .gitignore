@@ -96,6 +96,8 @@ weights/
 checkpoints/
 snapshots/
 figures/
+scripts/*.py
+scripts/*.pdf
 
 
 # Local env overrides
@@ -120,3 +122,5 @@ Political.pdf
 PLANNING.md
 india_france_research_report.md
 context.txt
+scripts/generate_audit_pdf.py
+acdemic_p.html
