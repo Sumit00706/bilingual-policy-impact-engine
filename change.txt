@@ -1,0 +1,76 @@
+
+Phase 1: Architecture & Domain Generalization (Core Code Changes)
+
+
+1. Generalize Domain Configurations (utils/country_config.py → add utils/domain_config.py)
+
+Right now, your config is hardcoded to countries and diplomatic ministries (MEA, MOFA, France MFA).
+• Create utils/domain_config.py that keeps India-Japan and India-France intact, and adds two domestic governance profiles:
+	• up_state_policy: Tracks Welfare/Subsidy Expansion vs. Regulatory/Compliance Tightening across UP departments (MSME, Urban Development, Agriculture, Planning) and tags all 75 UP districts (highlighting Agra, Lucknow, Kanpur, Varanasi, Noida, etc.).
+	• psu_regulatory: Tracks Capital Expenditure/Infrastructure vs. Tariff/Environmental Compliance across central power/energy regulators (CEA, CERC, MoP, MNRE).
+• Update utils/crawler_factory.py & utils/issue_tagging.py: Load lexicons, agency names, and geographic/sector tags dynamically based on the selected domain_profile.
+
+2. True Bilingual Hindi + English Support (preprocessing/preprocessor.py & rag/embeddings.py)
+
+Your repo is titled Cross-Lingual NLP Framework, so adding Hindi support fulfills that promise and unlocks UP Shasanadesh (Government Orders).
+• In preprocessing/preprocessor.py:
+	• Add language detection (langdetect or Unicode Devanagari script ratio check [\u0900-\u097F]).
+	• Route English text through en_core_web_sm and Hindi text through xx_ent_wiki_sm (or hi_core_news_sm / IndicNLP normalizer + Hindi stopword list) so compound Hindi policy phrases (e.g., "उत्तर प्रदेश एमएसएमई नीति", "वित्तीय स्वीकृति") are preserved instead of stripped.
+• In rag/embeddings.py:
+	• Set BAAI/bge-m3 or sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 as the default local embedding model when bilingual documents are detected so a user can ask a query in English and retrieve relevant Hindi Government Orders (and vice versa).
+• In requirements.txt: Pin langdetect and multilingual sentence-transformers without breaking your Python 3.11 CI build.
+
+3. Expose Pre-Policy Impact & Contradiction Auditing (utils/contradiction_detection.py & api/main.py)
+
+You already have utils/contradiction_detection.py and analysis/tone_analyzer.py, which are your strongest differentiators for government/PSU policy analysis.
+• Upgrade utils/contradiction_detection.py:
+	• Accept a Draft Policy / Proposed GO text as input.
+	• Retrieve top-k existing rules via rag/hybrid_search.py and run a structured 3-part check:
+		1. Clause Conflict: Flags numeric threshold mismatches (e.g., subsidy caps, eligibility ages, timelines) or opposing directives against existing GOs.
+		2. Mandate Shift (tone_analyzer.py): Compares modal-verb strength ("may/optional" → "shall/mandatory") between old and draft rules.
+		3. Regional / Sectoral Equity (issue_tagging.py): Flags which districts (e.g., Bundelkhand/Purvanchal vs. Western UP/Agra) or MSME tiers are impacted or omitted.
+• Add a new FastAPI endpoint in api/main.py:
+	• POST /api/v1/simulate-impact — accepts {"draft_text": "...", "domain": "up_state_policy"} and returns structured JSON with conflicting citations, mandate shift score, affected entities/districts, and confidence bounds.
+
+4. Government-Grade Privacy & Audit Guardrails (preprocessing/preprocessor.py & rag/citation_layer.py)
+
+Public sector reviewers reject AI tools that risk leaking citizen PII or producing unverifiable claims.
+• Add a PII Scrubber in preprocessing/preprocessor.py: Automatically mask 12-digit Aadhaar-like numbers, PAN patterns, Indian mobile numbers (+91 / 10-digit), and personal email addresses before chunking or logging.
+• Enhance rag/citation_layer.py: Ensure every returned citation includes the exact GO/Circular Number, Issuing Department, Date, and Paragraph Offset, plus an explicit "Insufficient Context — Human Review Required" flag whenever retrieval similarity drops below threshold.
+
+Phase 2: Data Ingestion & Dashboard Upgrades (User-Facing Changes)
+
+
+5. Add Public UP Policy & PSU Sample Corpora (scrapers/ & data/)
+
+Officials and recruiters won't scrape data themselves—ship a ready-to-run sample dataset.
+• Add scrapers/up_policy_loader.py: A clean loader for public PDF/text circulars (UP MSME Policy, UP Budget Highlights, Agra Smart City / Urban guidelines) and central PSU regulatory orders.
+• Include a lightweight demo dataset (data/sample_up_policy.csv & data/sample_psu_orders.csv): 50–100 public, non-sensitive policy paragraphs committed directly to the repo (under ~500 KB) so anyone cloning or opening the live demo can test State Govt and PSU modes immediately.
+
+6. Upgrade the Streamlit UI (dashboard/app.py & dashboard/page_renderers.py)
+
+• Add a Domain Switcher in the Sidebar: Toggle seamlessly between:
+	• Bilateral Diplomacy (India–Japan / India–France)
+	• State Governance (Uttar Pradesh GOs & Schemes)
+	• PSU & Infrastructure Regulation
+• Add Tab 8: "Pre-Policy Impact Simulator" (The centerpiece for your interviews):
+	• Allow uploading a .txt/.pdf draft policy or pasting a proposed rule.
+	• Display a side-by-side diff table: Existing Rule Citation | Proposed Change | Conflict Risk | Mandate Shift | Affected Districts/Sectors.
+• Add a "Download Policy Brief (PDF)" button wired to your existing automation/weekly_digest.py ReportLab generator so a bureaucrat can export the simulation output in one click.
+
+Phase 3: Evaluation, CI/CD & Public Credibility (Resume Proof)
+
+
+7. Expand Evaluation & Safety Suites (evaluation/)
+
+• evaluation/golden_dataset.py: Add 25 annotated UP Governance & PSU regulatory test paragraphs alongside your 50 diplomatic paragraphs, and report separate Macro-F1 scores per domain in CI.
+• evaluation/adversarial_tests.py: Add 5 public-sector safety probes (e.g., PII leakage attempts, fake GO number bait, cross-lingual prompt injection in Hindi/English).
+
+8. Deployment & Repository Hygiene (Zero-Cost Hosting)
+
+• Configure Zero-API Fallback Mode (run.py & rag/rag_pipeline.py): Ensure LLM_BACKEND=none (extractive grounded summary mode) + EMBEDDING_BACKEND=sentence-transformers runs smoothly on 1 GB RAM so you can host it for free without exposing paid API keys.
+• Deploy Live Demo: Host dashboard/app.py on Streamlit Community Cloud or Hugging Face Spaces and add the live URL to your GitHub About section.
+• Update README.md & GitHub Metadata:
+	• Fill in the About description and add GitHub Topics: public-policy, nlp, rag, govtech, hindi-nlp, policy-analysis, fastapi, streamlit.
+	• Add a clear "Multi-Domain Architecture" section at the top showing how the same statistical + grounded RAG engine serves International Relations, State Governance, and PSU Regulatory Analysis.
+	• Upload your unpublished paper to SSRN or arXiv and add the preprint link/badge right under the repo title.

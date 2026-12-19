@@ -1,7 +1,6 @@
 """Script to run all the fixes and validations in sequence"""
 
 import sys
-import os
 from pathlib import Path
 import subprocess
 import logging

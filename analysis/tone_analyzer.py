@@ -7,7 +7,7 @@ grounded semantic retrieval, temporal topic modeling, and RAG evaluation.
 """
 
 import pandas as pd
-from typing import Dict, List
+from typing import Dict
 import logging
 from textblob import TextBlob
 import re

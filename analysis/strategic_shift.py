@@ -4,7 +4,6 @@ Analyzes frequency of economic vs. security-related terms over time
 """
 
 import pandas as pd
-import numpy as np
 from collections import Counter
 from typing import Dict, List, Tuple
 import logging

@@ -1,43 +1,30 @@
 from __future__ import annotations
 
+import re
 from typing import Dict, List, Tuple
 
 import pandas as pd
 
+from utils.domain_config import (
+    DIPLOMACY_ISSUE_KEYWORDS as ISSUE_KEYWORDS,
+    EQUITY_COMMUNITY_KEYWORDS,
+    EQUITY_REGION_KEYWORDS,
+    get_domain_profile,
+)
 
-ISSUE_KEYWORDS: Dict[str, List[str]] = {
-    "human_rights": ["human rights", "rights", "freedom", "civil society", "inclusion", "dignity"],
-    "climate": ["climate", "net zero", "decarbon", "renewable", "green", "emission", "sustainability"],
-    "migration": ["migration", "migrant", "mobility", "visa", "diaspora", "consular"],
-    "aid": ["aid", "assistance", "grant", "development cooperation", "capacity building", "relief"],
-    "security": ["security", "defense", "defence", "military", "strategic", "deterrence", "maritime"],
-    "economy": ["trade", "investment", "economy", "economic", "infrastructure", "supply chain", "market"],
-    "technology": ["technology", "digital", "cyber", "ai", "semiconductor", "innovation"],
-    "health": ["health", "pandemic", "medical", "public health", "vaccine"],
-}
-
-EQUITY_REGION_KEYWORDS: Dict[str, List[str]] = {
-    "global_south": ["global south", "developing countries", "least developed", "ldc"],
-    "indo_pacific": ["indo-pacific", "maritime", "sea lanes", "quad", "asean"],
-    "south_asia": ["south asia", "indian ocean", "bay of bengal", "nepal", "bangladesh", "sri lanka"],
-    "east_asia": ["east asia", "japan", "korea", "china", "pacific"],
-}
-
-EQUITY_COMMUNITY_KEYWORDS: Dict[str, List[str]] = {
-    "women_gender": ["women", "gender", "girls", "gender equality"],
-    "children_youth": ["children", "youth", "students", "young people"],
-    "workers_livelihoods": ["workers", "jobs", "livelihood", "employment", "labor", "labour"],
-    "migrants_diaspora": ["migrant", "diaspora", "expatriate", "visa holders", "consular"],
-    "vulnerable_groups": ["vulnerable", "marginalized", "marginalised", "displaced", "refugee"],
-}
+EQUITY_REGION_KEYWORDS: Dict[str, List[str]] = EQUITY_REGION_KEYWORDS
+EQUITY_COMMUNITY_KEYWORDS: Dict[str, List[str]] = EQUITY_COMMUNITY_KEYWORDS
 
 
-def _detect_tags(text: str) -> Tuple[List[str], Dict[str, int]]:
+def _detect_tags(
+    text: str,
+    keyword_map: Dict[str, List[str]] = ISSUE_KEYWORDS,
+) -> Tuple[List[str], Dict[str, int]]:
     t = str(text).lower()
     matched: List[str] = []
     scores: Dict[str, int] = {}
 
-    for tag, kws in ISSUE_KEYWORDS.items():
+    for tag, kws in keyword_map.items():
         score = sum(t.count(kw) for kw in kws)
         scores[tag] = int(score)
         if score > 0:
@@ -58,7 +45,30 @@ def _detect_equity_dimension(text: str, keyword_map: Dict[str, List[str]]) -> Tu
     return matched, scores
 
 
-def add_issue_tags(df: pd.DataFrame, text_column: str = "cleaned") -> pd.DataFrame:
+def _match_named_entities(text: str, names: List[str], aliases: Dict[str, str]) -> List[str]:
+    normalized_text = str(text or "").lower()
+    names_by_key = {name.lower(): name for name in names}
+    names_by_key.update({alias.lower(): canonical for alias, canonical in aliases.items()})
+    found = []
+    for match_text, canonical in names_by_key.items():
+        pattern = rf"(?<!\w){re.escape(match_text)}(?!\w)"
+        if re.search(pattern, normalized_text) and canonical not in found:
+            found.append(canonical)
+    return found
+
+
+def add_issue_tags(
+    df: pd.DataFrame,
+    text_column: str = "cleaned",
+    profile_id: str = "diplomacy",
+) -> pd.DataFrame:
+    profile = get_domain_profile(profile_id)
+    if not profile.get("tagging_enabled", False):
+        raise ValueError(f"Issue tagging is not enabled for domain profile {profile_id!r}")
+    issue_keywords = profile["issue_keywords"]
+    region_keywords = profile.get("equity_region_keywords", {})
+    community_keywords = profile.get("equity_community_keywords", {})
+
     if df is None or len(df) == 0:
         return pd.DataFrame()
 
@@ -80,17 +90,17 @@ def add_issue_tags(df: pd.DataFrame, text_column: str = "cleaned") -> pd.DataFra
     if isinstance(col_data, pd.DataFrame):
         col_data = col_data.iloc[:, 0]
 
-    detected = col_data.fillna("").astype(str).map(_detect_tags)
+    detected = col_data.fillna("").astype(str).map(lambda text: _detect_tags(text, issue_keywords))
     out["issue_tags"] = detected.map(lambda x: x[0])
 
     score_maps = detected.map(lambda x: x[1])
-    for tag in ISSUE_KEYWORDS.keys():
+    for tag in issue_keywords.keys():
         out[f"issue_{tag}_score"] = score_maps.map(lambda d: int(d.get(tag, 0)))
 
     def primary_issue(row: pd.Series) -> str:
         best_tag = "other"
         best_score = 0
-        for tag in ISSUE_KEYWORDS.keys():
+        for tag in issue_keywords.keys():
             sc = int(row.get(f"issue_{tag}_score", 0))
             if sc > best_score:
                 best_score = sc
@@ -100,31 +110,42 @@ def add_issue_tags(df: pd.DataFrame, text_column: str = "cleaned") -> pd.DataFra
     out["primary_issue"] = out.apply(primary_issue, axis=1)
 
     equity_regions_detected = col_data.fillna("").astype(str).map(
-        lambda t: _detect_equity_dimension(t, EQUITY_REGION_KEYWORDS)
+        lambda t: _detect_equity_dimension(t, region_keywords)
     )
     equity_groups_detected = col_data.fillna("").astype(str).map(
-        lambda t: _detect_equity_dimension(t, EQUITY_COMMUNITY_KEYWORDS)
+        lambda t: _detect_equity_dimension(t, community_keywords)
     )
 
     out["equity_regions"] = equity_regions_detected.map(lambda x: x[0])
     out["equity_groups"] = equity_groups_detected.map(lambda x: x[0])
 
     region_scores = equity_regions_detected.map(lambda x: x[1])
-    for region in EQUITY_REGION_KEYWORDS.keys():
+    for region in region_keywords.keys():
         out[f"equity_region_{region}_score"] = region_scores.map(lambda d: int(d.get(region, 0)))
 
     group_scores = equity_groups_detected.map(lambda x: x[1])
-    for group in EQUITY_COMMUNITY_KEYWORDS.keys():
+    for group in community_keywords.keys():
         out[f"equity_group_{group}_score"] = group_scores.map(lambda d: int(d.get(group, 0)))
+
+    out["districts_mentioned"] = col_data.fillna("").astype(str).map(
+        lambda text: _match_named_entities(text, profile.get("districts", []), profile.get("district_aliases", {}))
+    )
+    out["agencies_mentioned"] = col_data.fillna("").astype(str).map(
+        lambda text: _match_named_entities(text, profile.get("agencies", []), {})
+    )
 
     return out
 
 
-def summarize_issue_counts(tagged_df: pd.DataFrame) -> pd.DataFrame:
+def summarize_issue_counts(
+    tagged_df: pd.DataFrame,
+    profile_id: str = "diplomacy",
+) -> pd.DataFrame:
     if tagged_df is None or len(tagged_df) == 0 or "issue_tags" not in tagged_df.columns:
         return pd.DataFrame(columns=["issue", "documents"])
 
-    counts = {tag: 0 for tag in ISSUE_KEYWORDS.keys()}
+    profile = get_domain_profile(profile_id)
+    counts = {tag: 0 for tag in profile["issue_keywords"].keys()}
     for tags in tagged_df["issue_tags"]:
         if isinstance(tags, list):
             for tag in tags:
@@ -169,15 +190,19 @@ def summarize_issue_trends(tagged_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def summarize_equity_dimensions(tagged_df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def summarize_equity_dimensions(
+    tagged_df: pd.DataFrame,
+    profile_id: str = "diplomacy",
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
     region_cols = ["equity_dimension", "documents"]
     group_cols = ["equity_dimension", "documents"]
 
     if tagged_df is None or len(tagged_df) == 0:
         return pd.DataFrame(columns=region_cols), pd.DataFrame(columns=group_cols)
 
-    region_counts = {k: 0 for k in EQUITY_REGION_KEYWORDS.keys()}
-    group_counts = {k: 0 for k in EQUITY_COMMUNITY_KEYWORDS.keys()}
+    profile = get_domain_profile(profile_id)
+    region_counts = {k: 0 for k in profile.get("equity_region_keywords", {}).keys()}
+    group_counts = {k: 0 for k in profile.get("equity_community_keywords", {}).keys()}
 
     if "equity_regions" in tagged_df.columns:
         for tags in tagged_df["equity_regions"]:

@@ -55,12 +55,15 @@ class VectorStore:
             import chromadb
             from chromadb.config import Settings
 
-            Path(self.persist_directory).mkdir(parents=True, exist_ok=True)
-
-            self.client = chromadb.PersistentClient(
-                path=self.persist_directory,
-                settings=Settings(anonymized_telemetry=False),
-            )
+            settings = Settings(anonymized_telemetry=False)
+            if self.persist_directory == ":memory:":
+                self.client = chromadb.EphemeralClient(settings=settings)
+            else:
+                Path(self.persist_directory).mkdir(parents=True, exist_ok=True)
+                self.client = chromadb.PersistentClient(
+                    path=self.persist_directory,
+                    settings=settings,
+                )
             self.collection = self.client.get_or_create_collection(
                 name=self.collection_name,
                 metadata={"hnsw:space": "cosine"},

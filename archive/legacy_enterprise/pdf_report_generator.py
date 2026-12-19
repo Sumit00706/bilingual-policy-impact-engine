@@ -2,7 +2,6 @@
 PDF report generation using ReportLab
 """
 
-import json
 from datetime import datetime
 from typing import Dict, Optional, List
 import logging

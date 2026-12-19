@@ -6,6 +6,8 @@ Dynamically instantiate the right crawler for a country pair
 from typing import Tuple
 import logging
 
+from utils.domain_config import get_domain_profile
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,37 @@ def get_crawler_for_country(country_code: str, country_pair: Tuple[str, str]):
     
     else:
         raise ValueError(f"No crawler available for country: {country_code}. Only 'india', 'japan', and 'france' are supported.")
+
+
+def get_loader_for_domain(domain_profile: str, country_pair: Tuple[str, str] = None):
+    """Resolve the document loader for a domain profile.
+
+    Diplomacy retains its existing per-country crawlers; domestic profiles use
+    allowlisted policy PDF loaders.
+    """
+    profile = get_domain_profile(domain_profile)
+
+    if domain_profile == "diplomacy":
+        if country_pair is None:
+            raise ValueError("country_pair is required for the diplomacy profile")
+        normalized_pair = tuple(country_pair)
+        if normalized_pair not in profile["country_pairs"]:
+            raise ValueError(f"Country pair {normalized_pair!r} is not configured for diplomacy")
+        return tuple(
+            get_crawler_for_country(country_code, normalized_pair)
+            for country_code in normalized_pair
+        )
+
+    if domain_profile == "up_state_policy":
+        from scrapers.up_policy_loader import UPPolicyLoader
+
+        return UPPolicyLoader()
+    if domain_profile == "psu_regulatory":
+        from scrapers.psu_regulatory_loader import PSURegulatoryLoader
+
+        return PSURegulatoryLoader()
+
+    raise ValueError(f"No document loader configured for domain profile {domain_profile!r}")
 
 
 def scrape_country_pair(country_pair: Tuple[str, str], start_year: int = 2000, end_year: int = 2024):
@@ -137,8 +170,8 @@ def main():
     # Test 4: Invalid country
     print("\n[TEST 4] Test invalid country")
     try:
-        invalid_crawler = get_crawler_for_country('invalid', ('invalid', 'country'))
-        print(f"  FAIL: Should have raised error")
+        get_crawler_for_country('invalid', ('invalid', 'country'))
+        print("  FAIL: Should have raised error")
     except ValueError as e:
         print(f"  OK: Correctly raised error: {e}")
     

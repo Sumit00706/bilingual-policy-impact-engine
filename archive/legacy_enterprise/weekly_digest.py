@@ -15,12 +15,11 @@ Produces a structured PDF report covering:
 Output: data/reports/weekly_digest_YYYY-MM-DD.pdf
 """
 
-import os
 import json
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -205,7 +204,7 @@ class WeeklyDigestGenerator:
 
         # Title
         elements.append(Paragraph(
-            f"Diplomatic Barometer — Weekly Digest", title_style
+            "Diplomatic Barometer — Weekly Digest", title_style
         ))
         elements.append(Paragraph(f"Week ending {date_str}", styles["Normal"]))
         elements.append(Spacer(1, 20))
@@ -275,7 +274,7 @@ class WeeklyDigestGenerator:
         md_path = REPORTS_DIR / f"weekly_digest_{date_str}.md"
 
         lines = [
-            f"# Diplomatic Barometer — Weekly Digest",
+            "# Diplomatic Barometer — Weekly Digest",
             f"**Week ending {date_str}**\n",
             "---\n",
             "## 1. Executive Summary\n",

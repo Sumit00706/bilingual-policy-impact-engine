@@ -19,11 +19,10 @@ Run:
 """
 
 import sys
-import os
 import time
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -61,6 +60,12 @@ class IngestRequest(BaseModel):
     force_reload: bool = Field(False, description="Re-ingest even if data already loaded")
 
 
+class ImpactSimulationRequest(BaseModel):
+    draft_text: str = Field(..., min_length=10, max_length=50_000)
+    domain: Literal["up_state_policy", "psu_regulatory"]
+    top_k: int = Field(5, ge=1, le=10)
+
+
 # ── Application factory ──────────────────────────────────────────────
 
 def create_app() -> FastAPI:
@@ -90,6 +95,7 @@ def create_app() -> FastAPI:
     state: Dict = {
         "pipeline": None,
         "df": None,
+        "policy_pipelines": {},
         "ingested": False,
         "boot_time": time.time(),
     }
@@ -106,6 +112,64 @@ def create_app() -> FastAPI:
             loader = DataLoader()
             state["df"] = loader.load_combined_data()
         return state["df"]
+
+    def _get_policy_retriever(domain: str):
+        cached = state["policy_pipelines"].get(domain)
+        if cached is not None:
+            return cached.hybrid_search
+
+        corpus_names = {
+            "up_state_policy": "sample_up_policy.csv",
+            "psu_regulatory": "sample_psu_orders.csv",
+        }
+        local_corpus_path = PROJECT_ROOT / "data" / "policy_corpora" / f"{domain}.csv"
+        sample_corpus_path = PROJECT_ROOT / "data" / corpus_names[domain]
+        corpus_path = local_corpus_path if local_corpus_path.is_file() else sample_corpus_path
+        if not corpus_path.is_file():
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "policy_corpus_unavailable",
+                    "domain": domain,
+                    "message": "No validated reference corpus is configured for this domain.",
+                },
+            )
+
+        import pandas as pd
+        from preprocessing.pii_redaction import redact_pii_text
+        from rag.rag_pipeline import RAGPipeline
+
+        try:
+            documents = pd.read_csv(corpus_path)
+        except Exception as exc:
+            logger.warning("Unable to load policy corpus for %s (%s)", domain, type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Policy corpus could not be loaded") from exc
+
+        if "content" not in documents.columns or documents.empty:
+            raise HTTPException(status_code=503, detail="Policy corpus has no usable content column")
+
+        documents = documents.copy()
+        documents["content"] = documents["content"].fillna("").astype(str).map(
+            lambda text: redact_pii_text(text)[0]
+        )
+        documents = documents[documents["content"].str.strip().ne("")]
+        if documents.empty:
+            raise HTTPException(status_code=503, detail="Policy corpus contains no non-empty text")
+
+        vector_dir = PROJECT_ROOT / "data" / "vector_db" / domain
+        from utils.domain_config import get_domain_profile
+
+        profile_label = get_domain_profile(domain)["name"]
+        pipeline = RAGPipeline(
+            llm_backend="none",
+            persist_dir=str(vector_dir),
+            domain_label=profile_label,
+        )
+        ingestion = pipeline.ingest_dataframe(documents, text_col="content")
+        if ingestion.get("status") != "success":
+            raise HTTPException(status_code=503, detail="Policy corpus ingestion failed")
+        state["policy_pipelines"][domain] = pipeline
+        return pipeline.hybrid_search
 
     # ── routes ───────────────────────────────────────────────────────
 
@@ -179,6 +243,33 @@ def create_app() -> FastAPI:
         pipe = _get_pipeline()
         label = pipe.classify_text(req.text)
         return {"text": req.text[:100] + "...", "label": label}
+
+    @application.post("/api/v1/simulate-impact")
+    async def simulate_policy_impact_endpoint(req: ImpactSimulationRequest):
+        """Screen a draft against a profile corpus; results always require human review."""
+        from preprocessing.pii_redaction import redact_pii_text
+        from utils.policy_impact_auditor import simulate_policy_impact
+
+        sanitized_draft, redaction_counts = redact_pii_text(req.draft_text)
+        try:
+            retriever = _get_policy_retriever(req.domain)
+            result = simulate_policy_impact(
+                sanitized_draft,
+                req.domain,
+                retriever,
+                top_k=req.top_k,
+            )
+        except HTTPException:
+            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.warning("Policy impact retrieval failed for %s (%s)", req.domain, type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Policy retrieval is unavailable") from exc
+
+        result["redacted_input_count"] = sum(redaction_counts.values())
+        result["human_review_required"] = True
+        return result
 
     @application.get("/api/v1/evaluate")
     async def run_evaluation():

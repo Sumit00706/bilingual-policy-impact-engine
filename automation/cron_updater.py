@@ -17,7 +17,6 @@ Can be invoked:
   - Via scheduler integration in pipeline_scheduler.py
 """
 
-import os
 import json
 import logging
 from datetime import datetime, timedelta

@@ -27,7 +27,34 @@ EMBEDDING_DIMS = {
     "openai": 1536,
     "huggingface": 1024,
     "sentence-transformers": 384,
+    "multilingual": 384,
 }
+
+
+def detect_text_languages(texts: List[str]) -> set[str]:
+    """Detect English/Hindi presence using Devanagari script share."""
+    languages = set()
+    for text in texts:
+        letters = [character for character in str(text or "") if character.isalpha()]
+        if not letters:
+            continue
+        devanagari = sum("\u0900" <= character <= "\u097f" for character in letters)
+        if devanagari / len(letters) >= 0.25:
+            languages.add("hi")
+        else:
+            languages.add("en")
+    return languages
+
+
+def select_embedding_backend(
+    languages: set[str], configured_backend: Optional[str] = None
+) -> str:
+    """Choose bilingual local embeddings unless a backend is explicitly configured."""
+    if configured_backend:
+        return configured_backend.strip().lower()
+    if {"en", "hi"}.issubset({str(language).lower() for language in languages}):
+        return "multilingual"
+    return "sentence-transformers"
 
 
 class EmbeddingManager:
@@ -45,6 +72,8 @@ class EmbeddingManager:
             self._init_openai()
         elif self.backend == "huggingface":
             self._init_huggingface()
+        elif self.backend == "multilingual":
+            self._init_multilingual()
         else:
             self._init_sentence_transformers()
 
@@ -88,11 +117,25 @@ class EmbeddingManager:
         except ImportError:
             logger.warning(
                 "sentence-transformers not installed. "
-                "Embeddings will be random vectors (dev mode only)."
+                "Install sentence-transformers before running semantic retrieval."
             )
             self.model = None
-            self.model_name = "random-fallback"
+            self.model_name = "unavailable"
             self.dimension = 384
+
+    def _init_multilingual(self):
+        """Load a compact local model trained for cross-lingual sentence similarity."""
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as exc:
+            raise RuntimeError(
+                "The multilingual embedding backend requires sentence-transformers"
+            ) from exc
+
+        self.model = SentenceTransformer("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+        self.model_name = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+        self.dimension = 384
+        logger.info("Multilingual local embedding model ready (%s)", self.model_name)
 
     # ── embedding generation ─────────────────────────────────────────
     def embed_texts(self, texts: List[str]) -> np.ndarray:
@@ -111,9 +154,9 @@ class EmbeddingManager:
         elif self.model is not None:
             return self._embed_local(texts)
         else:
-            # Random fallback for dev
-            logger.warning("Using random embeddings — install sentence-transformers for real vectors")
-            return np.random.randn(len(texts), self.dimension).astype(np.float32)
+            raise RuntimeError(
+                "No real embedding model is available. Install sentence-transformers or configure an embedding backend."
+            )
 
     def embed_query(self, query: str) -> np.ndarray:
         """Embed a single query string. Returns shape (dimension,)."""

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-import re
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 from urllib.parse import unquote
 
 from scrapers.harvesting.base_provider import BaseDiscoveryProvider, HarvestedCandidate

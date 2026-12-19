@@ -39,6 +39,7 @@ logs/
 data/raw/
 data/processed/
 data/vector_db/
+data/policy_corpora/
 
 # ChromaDB persistence
 data/vector_db/

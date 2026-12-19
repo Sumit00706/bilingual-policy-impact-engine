@@ -4,8 +4,6 @@ This module has been archived in archive/legacy_enterprise/pdf_report_generator.
 Retained here as a lightweight compatibility shim so existing test suites and imports remain functional.
 """
 
-import sys
-from pathlib import Path
 
 # Try importing the full archived implementation if present
 try:

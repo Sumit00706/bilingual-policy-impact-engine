@@ -1,7 +1,6 @@
 """Hooks up scraped data to the analysis modules and dashboard"""
 
 import sys
-import os
 from pathlib import Path
 import pandas as pd
 import logging
@@ -13,8 +12,7 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from utils.country_config import COUNTRY_PAIRS, COUNTRIES
-from scrapers.data_loader import DataLoader
+from utils.country_config import COUNTRY_PAIRS
 from scrapers.mea_crawler import MEACrawler
 from scrapers.mofa_crawler import MOFACrawler
 from scrapers.france_mfa_crawler_enhanced import FranceMFACrawler

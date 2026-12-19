@@ -16,7 +16,7 @@ Uses HNSW index (from ChromaDB) for vector retrieval.
 import time
 import logging
 import statistics
-from typing import Dict, List, Callable
+from typing import Dict, Callable
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import List, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+from typing import List, Tuple
+from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 

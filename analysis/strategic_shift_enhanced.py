@@ -255,7 +255,7 @@ class StrategicShiftAnalyzer:
         because it cannot match multi-word lexicon phrases.
         """
 
-        lemmas_lower = [str(l).lower() for l in (lemmas or [])]
+        lemmas_lower = [str(lemma).lower() for lemma in (lemmas or [])]
         lex_lower = {self._normalize_term(t) for t in lexicon}
         return sum(1 for lemma in lemmas_lower if lemma in lex_lower)
     
@@ -649,18 +649,18 @@ def main():
     print(f"Overall Trend: {report['trend']}")
     
     if report['statistical_significance']:
-        print(f"\nStatistical Significance:")
+        print("\nStatistical Significance:")
         print(f"  T-Statistic: {report['statistical_significance']['t_statistic']:.4f}")
         print(f"  P-Value: {report['statistical_significance']['p_value']:.6f}")
         print(f"  Significant: {report['statistical_significance']['significant']}")
         print(f"  Effect Size: {report['statistical_significance']['effect_size']:.4f}")
     
     if report['trend_analysis']:
-        print(f"\nTrend Analysis:")
+        print("\nTrend Analysis:")
         print(f"  Economic Slope: {report['trend_analysis']['economic_slope']:.6f} ({report['trend_analysis']['econ_direction']})")
         print(f"  Security Slope: {report['trend_analysis']['security_slope']:.6f} ({report['trend_analysis']['sec_direction']})")
     
-    print(f"\nYearly Statistics:")
+    print("\nYearly Statistics:")
     print(yearly_df.to_string())
     print("="*70)
 

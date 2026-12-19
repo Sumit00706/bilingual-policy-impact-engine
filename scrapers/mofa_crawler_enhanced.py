@@ -10,7 +10,6 @@ import re
 import sqlite3
 import requests
 from bs4 import BeautifulSoup
-import pandas as pd
 from datetime import datetime
 import logging
 import time
@@ -607,7 +606,7 @@ if __name__ == "__main__":
         crawler.documents = docs
         crawler.save_to_cache("mofa_cache.json")
     
-    print(f"\nMOFA Crawler Report:")
+    print("\nMOFA Crawler Report:")
     print(f"Documents: {len(crawler.documents)}")
     print(f"Errors: {crawler.get_error_report()}")
     crawler.close()

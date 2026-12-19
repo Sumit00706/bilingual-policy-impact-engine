@@ -14,7 +14,6 @@ from typing import Dict, List, Tuple, Optional
 import sys
 import os
 import logging
-import tempfile
 import re
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +34,7 @@ from utils.country_config import (
     get_ministry_name,
     get_country_pair_label,
 )
+from utils.domain_config import DOMAIN_PROFILES, get_domain_profile
 from utils.evidence_confidence import build_confidence_summary
 from utils.source_credibility import summarize_source_credibility, weighted_focus_metrics
 from utils.contradiction_detection import detect_contradictions
@@ -194,6 +194,642 @@ def _in_streamlit_runtime() -> bool:
         return False
     except Exception:
         return False
+
+
+@st.cache_resource(show_spinner=False)
+def _build_cached_policy_pipeline(
+    profile_id: str,
+    corpus_digest: str,
+    contents_tuple: tuple[str, ...],
+    meta_json: str,
+    domain_label: str,
+):
+    """Build and cache an ephemeral in-memory multilingual RAGPipeline per corpus hash."""
+    import json
+    from rag.rag_pipeline import RAGPipeline
+
+    _ = corpus_digest  # cache key discriminator
+    meta_rows = json.loads(meta_json)
+    frame = pd.DataFrame(meta_rows)
+    frame["content"] = list(contents_tuple)
+    policy_pipeline = RAGPipeline(
+        llm_backend="none",
+        embedding_backend="multilingual",
+        persist_dir=":memory:",
+        domain_label=domain_label,
+    )
+    ingestion = policy_pipeline.ingest_dataframe(frame, text_col="content")
+    if ingestion.get("status") != "success":
+        raise RuntimeError(ingestion.get("message", "No search chunks were created"))
+    return policy_pipeline
+
+
+def _render_domain_landing_screen() -> None:
+    """Render a domain-first 3-card workspace launcher with glassmorphic styling."""
+    st.markdown(
+        """
+        <style>
+        .policy-hero {
+            padding: 1.5rem 0 0.75rem 0;
+            text-align: center;
+        }
+        .policy-hero-eyebrow {
+            font-size: 0.78rem;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+        }
+        .policy-hero h1 {
+            font-size: 2.15rem;
+            font-weight: 700;
+            margin: 0 0 0.5rem 0;
+            line-height: 1.15;
+        }
+        .policy-hero p {
+            max-width: 680px;
+            margin: 0 auto 1.4rem auto;
+            color: #475569;
+            font-size: 1.02rem;
+            line-height: 1.5;
+        }
+        .domain-card {
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.30);
+            border-radius: 16px;
+            padding: 1.35rem 1.3rem 1.15rem 1.3rem;
+            min-height: 225px;
+            box-shadow: 0 18px 38px rgba(15, 23, 42, 0.06);
+            transition: transform 0.3s ease-out;
+            will-change: transform;
+            margin-bottom: 0.65rem;
+        }
+        .domain-card:hover {
+            transform: translateY(-4px);
+        }
+        .domain-card.up-accent { border-top: 4px solid #0f766e; }
+        .domain-card.psu-accent { border-top: 4px solid #2563eb; }
+        .domain-card.dip-accent { border-top: 4px solid #7c3aed; }
+        .domain-badge {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            padding: 0.22rem 0.55rem;
+            border-radius: 999px;
+            margin-bottom: 0.65rem;
+        }
+        .badge-up { background: rgba(15, 118, 110, 0.12); color: #0f766e; }
+        .badge-psu { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
+        .badge-dip { background: rgba(124, 58, 237, 0.12); color: #6d28d9; }
+        .domain-card h3 {
+            margin: 0 0 0.45rem 0;
+            font-size: 1.22rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .domain-card p {
+            margin: 0 0 0.7rem 0;
+            font-size: 0.91rem;
+            color: #475569;
+            line-height: 1.48;
+        }
+        .domain-meta {
+            font-size: 0.79rem;
+            color: #64748b;
+            border-top: 1px solid rgba(148, 163, 184, 0.25);
+            padding-top: 0.55rem;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .domain-card { transition: none; }
+            .domain-card:hover { transform: none; }
+        }
+        @media (prefers-color-scheme: dark) {
+            .domain-card {
+                background: rgba(30, 41, 59, 0.72);
+                border-color: rgba(148, 163, 184, 0.22);
+                box-shadow: 0 18px 38px rgba(2, 6, 23, 0.35);
+            }
+            .domain-card h3 { color: #f8fafc; }
+            .domain-card p { color: #cbd5e1; }
+            .domain-meta { color: #94a3b8; }
+            .policy-hero p { color: #cbd5e1; }
+        }
+        </style>
+        <div class="policy-hero">
+            <div class="policy-hero-eyebrow">Grounded Multi-Domain Policy Intelligence</div>
+            <h1>Choose Your Analysis Workspace</h1>
+            <p>
+                One provenance-aware NLP &amp; hybrid retrieval engine tailored to three distinct public-policy domains.
+                Select a workspace to begin without cross-domain clutter.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    col_up, col_psu, col_dip = st.columns(3, gap="medium")
+
+    with col_up:
+        st.markdown(
+            """
+            <div class="domain-card up-accent">
+                <span class="domain-badge badge-up">Bilingual EN + HI</span>
+                <h3>1. UP State Governance</h3>
+                <p>Audit UP MSME, Data Center, and Shasanadesh orders for numeric cap shifts, obligation changes, and district coverage across all 75 UP districts.</p>
+                <div class="domain-meta">PII-masked &bull; OCR-ready &bull; Pre-Policy Impact Simulator</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open UP State Governance →", key="launch_up", width="stretch", type="primary"):
+            st.session_state["active_domain"] = "up_state_policy"
+            st.rerun()
+
+    with col_psu:
+        st.markdown(
+            """
+            <div class="domain-card psu-accent">
+                <span class="domain-badge badge-psu">Energy &amp; Tariffs</span>
+                <h3>2. PSU &amp; Regulatory Orders</h3>
+                <p>Screen UPERC &amp; CERC regulations, Rooftop Solar Net Metering rules, and draft grid code amendments with clause-level source citations.</p>
+                <div class="domain-meta">CEA / CERC / UPERC &bull; Amendment Diff &bull; PDF Brief Export</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open PSU & Regulatory →", key="launch_psu", width="stretch", type="primary"):
+            st.session_state["active_domain"] = "psu_regulatory"
+            st.rerun()
+
+    with col_dip:
+        st.markdown(
+            """
+            <div class="domain-card dip-accent">
+                <span class="domain-badge badge-dip">Historical 2000–2026</span>
+                <h3>3. Bilateral Diplomacy</h3>
+                <p>Track economic-to-security shifts, tone evolution, topic clusters, and statistical checks across India–Japan and India–France communiqués.</p>
+                <div class="domain-meta">MEA / MOFA / France MFA &bull; 7 Analytical Views</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open Bilateral Diplomacy →", key="launch_dip", width="stretch", type="primary"):
+            st.session_state["active_domain"] = "diplomacy"
+            st.rerun()
+
+    st.markdown("---")
+    st.caption(
+        "Research prototype — outputs are grounded, citation-linked screening signals and always require human review. "
+        "No automated legal advice or compliance determinations are made."
+    )
+
+
+def _render_experimental_profile_mode(profile_id: str) -> None:
+    """Render clean, plain-English policy analytics, inventory, and cached impact screening."""
+    import json
+    from preprocessing.pii_redaction import redact_pii_text, summarize_pii_redactions
+    from utils.ui_labels import format_check_explanation, humanize_label
+
+    profile = get_domain_profile(profile_id)
+    st.title(profile["name"])
+    st.warning(
+        "Experimental tagging only. This profile has no validated statistics or policy conclusions. "
+        "Uploaded CSV is processed in memory; extracted text is PII-masked before display."
+    )
+    st.caption(
+        "Supported content: CSV with a `content` column; optional `title`, `date`, `source`, "
+        "`language`, `department`, `order_number`, `url`, and `page_number` columns."
+    )
+    uploaded_file = st.file_uploader(
+        "Upload policy documents CSV",
+        type=["csv"],
+        key=f"profile_csv_{profile_id}",
+    )
+    real_corpus_path = Path(__file__).resolve().parents[1] / "data" / "policy_corpora" / f"{profile_id}.csv"
+    sample_files = {
+        "up_state_policy": Path(__file__).resolve().parents[1] / "data" / "sample_up_policy.csv",
+        "psu_regulatory": Path(__file__).resolve().parents[1] / "data" / "sample_psu_orders.csv",
+    }
+    sample_path = sample_files.get(profile_id)
+    use_real_corpus = False
+    use_demo_corpus = False
+    loaded_source_label = ""
+    chosen_path = None
+    if uploaded_file is None:
+        if real_corpus_path.is_file():
+            use_real_corpus = st.checkbox(
+                "Load verified harvested public policy corpus (recommended)",
+                value=True,
+                key=f"use_real_corpus_{profile_id}",
+            )
+            if use_real_corpus:
+                chosen_path = real_corpus_path
+                loaded_source_label = f"verified harvested corpus `{real_corpus_path.name}`"
+        if not use_real_corpus and sample_path is not None and sample_path.is_file():
+            use_demo_corpus = st.checkbox(
+                "Load bundled synthetic demo corpus (non-official sample data for testing)",
+                value=False,
+                key=f"use_demo_corpus_{profile_id}",
+            )
+            if use_demo_corpus:
+                chosen_path = sample_path
+                loaded_source_label = f"synthetic demo corpus `{sample_path.name}`"
+    if uploaded_file is None and chosen_path is None:
+        st.info("Upload a profile-specific corpus CSV or enable a bundled corpus above to explore insights and draft screening.")
+        return
+
+    try:
+        raw_df = pd.read_csv(uploaded_file if uploaded_file is not None else chosen_path)
+    except Exception:
+        st.error("Could not read the corpus CSV. Check the file encoding and format.")
+        return
+    if loaded_source_label:
+        st.caption(f"Loaded {loaded_source_label} ({len(raw_df)} pages).")
+    if "content" not in raw_df.columns:
+        st.error("The uploaded CSV must include a `content` column.")
+        return
+    if raw_df.empty:
+        st.info("The uploaded CSV contains no rows.")
+        return
+
+    with st.spinner("Masking common PII and applying profile-specific tags..."):
+        processed_df = Preprocessor(domain_profile=profile_id).process_dataframe(
+            raw_df,
+            content_column="content",
+        )
+        tagged_df = add_issue_tags(processed_df, profile_id=profile_id)
+
+    # Top KPI row: clearly separate Unique Policies from Pages Analyzed
+    unique_policies = int(tagged_df["document_id"].nunique()) if "document_id" in tagged_df.columns else int(tagged_df["title"].nunique()) if "title" in tagged_df.columns else len(tagged_df)
+    total_pii = int(tagged_df["pii_redaction_count"].sum()) if "pii_redaction_count" in tagged_df.columns else 0
+    hi_count = int((tagged_df["language"] == "hi").sum()) if "language" in tagged_df.columns else 0
+    en_count = int((tagged_df["language"] == "en").sum()) if "language" in tagged_df.columns else 0
+    kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
+    kpi1.metric("Unique Policies", unique_policies)
+    kpi2.metric("Pages Analyzed", len(tagged_df))
+    kpi3.metric("English Pages", en_count)
+    kpi4.metric("Hindi Pages", hi_count)
+    kpi5.metric("PII Items Masked", total_pii)
+
+    # Document Inventory: group pages into clean policy documents
+    if "title" in tagged_df.columns:
+        st.subheader("Loaded Policy Documents")
+        inv_df = tagged_df.copy()
+        inv_df["department"] = inv_df["department"].fillna("Unspecified") if "department" in inv_df.columns else "Unspecified"
+        inv_df["language"] = inv_df["language"].fillna("en").astype(str).str.upper() if "language" in inv_df.columns else "EN"
+        inv_df["year"] = inv_df["year"].fillna("") if "year" in inv_df.columns else ""
+        inventory = (
+            inv_df.groupby(["title", "department"], as_index=False)
+            .agg(
+                Pages=("content", "count"),
+                Languages=("language", lambda s: ", ".join(sorted(set(s)))),
+                Year=("year", lambda s: str(s.iloc[0]) if len(s) else ""),
+            )
+            .rename(columns={"title": "Policy Title", "department": "Issuing Department"})
+            .sort_values("Pages", ascending=False)
+        )
+        st.dataframe(inventory, width="stretch", hide_index=True)
+
+    if total_pii > 0:
+        aggregate_pii: Dict[str, int] = {}
+        if "pii_redaction_breakdown" in tagged_df.columns:
+            for item in tagged_df["pii_redaction_breakdown"]:
+                if isinstance(item, dict):
+                    for k, v in item.items():
+                        aggregate_pii[k] = aggregate_pii.get(k, 0) + int(v or 0)
+        st.info(
+            f"Masked {total_pii} PII identifier(s) before display and indexing. "
+            "Personal names and street addresses are not exhaustively covered by regex rules."
+        )
+        if st.checkbox("Show masked PII category breakdown (no raw values)", value=False, key=f"pii_breakdown_{profile_id}"):
+            breakdown_rows = summarize_pii_redactions(aggregate_pii)
+            if breakdown_rows:
+                st.dataframe(pd.DataFrame(breakdown_rows), width="stretch", hide_index=True)
+
+    # Basic analytics charts for UP / PSU mode
+    st.subheader("Corpus Overview Charts")
+    chart_col1, chart_col2 = st.columns(2)
+    with chart_col1:
+        if "department" in tagged_df.columns and tagged_df["department"].dropna().astype(str).str.strip().ne("").any():
+            dept_counts = (
+                tagged_df["department"]
+                .fillna("Unspecified")
+                .astype(str)
+                .str.strip()
+                .replace("", "Unspecified")
+                .value_counts()
+                .reset_index()
+            )
+            dept_counts.columns = ["Department", "Documents"]
+            fig_dept = px.bar(
+                dept_counts,
+                x="Documents",
+                y="Department",
+                orientation="h",
+                title="Documents by Department / Regulator",
+            )
+            fig_dept.update_layout(height=300, yaxis={"categoryorder": "total ascending"})
+            st.plotly_chart(fig_dept, width="stretch")
+        else:
+            st.caption("No `department` column values available for department chart.")
+
+    with chart_col2:
+        if "language" in tagged_df.columns and len(tagged_df) > 0:
+            lang_counts = (
+                tagged_df["language"]
+                .fillna("unknown")
+                .astype(str)
+                .str.upper()
+                .value_counts()
+                .reset_index()
+            )
+            lang_counts.columns = ["Language", "Documents"]
+            fig_lang = px.pie(
+                lang_counts,
+                names="Language",
+                values="Documents",
+                hole=0.45,
+                title="Language Split (EN vs. HI)",
+            )
+            fig_lang.update_layout(height=300)
+            st.plotly_chart(fig_lang, width="stretch")
+
+    if "districts_mentioned" in tagged_df.columns:
+        district_freq: Dict[str, int] = {}
+        for districts in tagged_df["districts_mentioned"]:
+            if isinstance(districts, list):
+                for district in districts:
+                    district_freq[district] = district_freq.get(district, 0) + 1
+        if district_freq:
+            all_up_districts = profile.get("districts") or []
+            if all_up_districts:
+                covered = sorted(district_freq.keys())
+                st.caption(
+                    f"**Regional Coverage:** Explicitly mentions **{len(covered)} of {len(all_up_districts)}** UP districts "
+                    f"({', '.join(covered[:12])}{'…' if len(covered) > 12 else ''})."
+                )
+            dist_df = (
+                pd.DataFrame(
+                    [{"District": k, "Page Mentions": v} for k, v in district_freq.items()]
+                )
+                .sort_values("Page Mentions", ascending=False)
+                .head(15)
+            )
+            fig_dist = px.bar(
+                dist_df,
+                x="District",
+                y="Page Mentions",
+                title="Explicitly Covered UP Districts (by Page Mentions)",
+            )
+            fig_dist.update_layout(height=300)
+            st.plotly_chart(fig_dist, width="stretch")
+
+    if "issue_tags" in tagged_df.columns:
+        counts = summarize_issue_counts(tagged_df, profile_id=profile_id)
+        counts_display = counts.copy()
+        counts_display["Policy Area"] = counts_display["issue"].map(humanize_label)
+        counts_display = counts_display.rename(columns={"documents": "Pages Referencing Topic"})[
+            ["Policy Area", "Pages Referencing Topic"]
+        ]
+        st.subheader("Key Policy Topics Covered")
+        st.dataframe(counts_display, width="stretch", hide_index=True)
+
+    with st.expander("View redacted page-level records"):
+        display_columns = [
+            column for column in (
+                "date", "title", "department", "order_number", "page_number",
+                "language", "districts_mentioned", "content",
+            ) if column in tagged_df.columns
+        ]
+        st.dataframe(tagged_df[display_columns], width="stretch", hide_index=True)
+
+    st.subheader("Pre-Policy Impact Simulator")
+    st.caption(
+        "Compare a proposed policy rule against the loaded corpus. Flags numeric cap changes, obligation shifts, "
+        "opposing wording, and regional coverage gaps. Always requires human review — not legal advice."
+    )
+    example_drafts = {
+        "up_state_policy": "MSME units in Agra shall receive capital subsidy up to 50 percent and 25 lakh rupees within 30 days.",
+        "psu_regulatory": "Rooftop solar net metering consumers shall submit quarterly compliance reports within 15 days.",
+    }
+    draft_state_key = f"draft_text_{profile_id}"
+    if st.button("Try Example Draft Clause", key=f"load_example_{profile_id}"):
+        st.session_state[draft_state_key] = example_drafts.get(profile_id, example_drafts["up_state_policy"])
+
+    draft_language = st.selectbox(
+        "Draft language",
+        ["en", "hi"],
+        index=0,
+        key=f"draft_language_{profile_id}",
+    )
+    draft_file = st.file_uploader(
+        "Upload a draft policy (.txt or .pdf)",
+        type=["txt", "pdf"],
+        key=f"draft_policy_{profile_id}",
+    )
+    pasted_draft = st.text_area(
+        "Or paste a proposed clause (or click 'Try Example Draft Clause' above)",
+        height=120,
+        key=draft_state_key,
+    )
+    draft_text = pasted_draft
+    if draft_file is not None:
+        try:
+            file_bytes = draft_file.getvalue()
+            if draft_file.name.lower().endswith(".txt"):
+                draft_text = file_bytes.decode("utf-8-sig")
+            else:
+                from scrapers.go_pdf_ingestion import extract_pdf_pages, ocr_pdf_pages
+
+                extracted = extract_pdf_pages(file_bytes, language=draft_language)
+                if extracted["status"] == "needs_ocr":
+                    extracted = ocr_pdf_pages(file_bytes, language=draft_language)
+                if extracted["status"] != "ready":
+                    st.error("Could not extract reliable text from this PDF. No analysis was run.")
+                    draft_text = ""
+                else:
+                    draft_text = "\n\n".join(page["text"] for page in extracted["pages"])
+        except Exception:
+            st.error("Could not read the draft file. No analysis was run.")
+            draft_text = ""
+
+    if st.button("Screen draft against uploaded corpus", key=f"simulate_{profile_id}"):
+        if not draft_text.strip():
+            st.error("Paste or upload a non-empty draft first.")
+        else:
+            try:
+                from utils.policy_impact_auditor import simulate_policy_impact
+
+                safe_draft, draft_redactions = redact_pii_text(draft_text)
+                meta_cols = [
+                    c for c in ("title", "year", "date", "source", "department", "order_number", "page_number", "url", "language")
+                    if c in tagged_df.columns
+                ]
+                meta_records = tagged_df[meta_cols].fillna("").astype(str).to_dict(orient="records") if meta_cols else [{} for _ in range(len(tagged_df))]
+                contents_tuple = tuple(tagged_df["content"].fillna("").astype(str).tolist())
+                meta_json = json.dumps(meta_records, ensure_ascii=False, sort_keys=True)
+                corpus_digest = hashlib.sha256((meta_json + "\n" + "\n".join(contents_tuple)).encode("utf-8")).hexdigest()[:16]
+
+                with st.spinner("Screening draft clauses against cached multilingual index..."):
+                    policy_pipeline = _build_cached_policy_pipeline(
+                        profile_id=profile_id,
+                        corpus_digest=corpus_digest,
+                        contents_tuple=contents_tuple,
+                        meta_json=meta_json,
+                        domain_label=profile["name"],
+                    )
+                    impact_result = simulate_policy_impact(
+                        safe_draft,
+                        profile_id,
+                        policy_pipeline.hybrid_search,
+                    )
+                impact_result["redacted_input_count"] = sum(draft_redactions.values())
+                impact_result["redacted_input_breakdown"] = draft_redactions
+                st.session_state[f"impact_result_{profile_id}"] = impact_result
+            except Exception as exc:
+                logger.warning("Local policy screening unavailable (%s)", type(exc).__name__)
+                st.error("Screening is unavailable. Verify local embedding dependencies and corpus quality.")
+
+    impact_result = st.session_state.get(f"impact_result_{profile_id}")
+    if impact_result:
+        draft_pii_count = int(impact_result.get("redacted_input_count", 0))
+        if draft_pii_count > 0:
+            st.info(f"Masked {draft_pii_count} PII identifier(s) inside the submitted draft before screening.")
+            if st.checkbox("Show draft PII category breakdown (no raw values)", value=False, key=f"draft_pii_breakdown_{profile_id}"):
+                draft_breakdown_rows = summarize_pii_redactions(impact_result.get("redacted_input_breakdown", {}))
+                if draft_breakdown_rows:
+                    st.dataframe(pd.DataFrame(draft_breakdown_rows), width="stretch", hide_index=True)
+
+        st.warning(
+            f"**Screening Result:** {humanize_label(str(impact_result.get('status', 'unknown')))} — "
+            f"{impact_result.get('summary', '')} "
+            "Human review required; this heuristic screen is not legal advice."
+        )
+        checks = impact_result.get("checks") or []
+        reviewer_feedback: Dict[int, Dict[str, str]] = {}
+        if checks:
+            diff_rows = []
+            for idx, check in enumerate(checks):
+                evidence = (check.get("evidence") or [{}])[0]
+                citation_title = (
+                    str(evidence.get("title") or "").strip()
+                    or str(evidence.get("document_number") or "").strip()
+                    or "Untitled policy"
+                )
+                dept = str(evidence.get("department") or "").strip()
+                citation = f"{citation_title} ({dept})" if dept else citation_title
+                if evidence.get("page_number") is not None:
+                    citation += f", p. {evidence['page_number']}"
+
+                existing_quote = str(check.get("existing_quote") or evidence.get("text", "")[:260]).strip()
+                why_flagged = str(check.get("why_flagged") or format_check_explanation(check))
+                risk_types = ", ".join(humanize_label(s) for s in (check.get("signals") or [])) or "Review Required"
+
+                added_d = ", ".join(check.get("added_districts") or [])
+                dropped_d = ", ".join(check.get("dropped_districts") or [])
+                districts = ", ".join(check.get("affected_districts") or [])
+                sectors = ", ".join(humanize_label(s) for s in (check.get("affected_sectors") or []))
+                affected_parts = []
+                if districts:
+                    affected_parts.append(f"Districts: {districts}")
+                if added_d:
+                    affected_parts.append(f"Added: {added_d}")
+                if dropped_d:
+                    affected_parts.append(f"Omitted: {dropped_d}")
+                if sectors:
+                    affected_parts.append(f"Areas: {sectors}")
+                affected = " | ".join(affected_parts) or "Not specified"
+
+                diff_rows.append(
+                    {
+                        "Clause": check.get("clause_id", idx + 1),
+                        "Existing Rule Citation": citation,
+                        "Existing Enacted Rule (Quote)": existing_quote,
+                        "Your Draft Proposal": check.get("draft_clause", ""),
+                        "Why Flagged": why_flagged,
+                        "Risk Type": risk_types,
+                        "Affected Districts & Areas": affected,
+                        "Reviewer Decision": "Pending",
+                        "Reviewer Note": "",
+                    }
+                )
+            st.subheader("Side-by-Side Policy Comparison (Editable Review)")
+            edited_df = st.data_editor(
+                pd.DataFrame(diff_rows),
+                width="stretch",
+                hide_index=True,
+                disabled=[
+                    "Clause",
+                    "Existing Rule Citation",
+                    "Existing Enacted Rule (Quote)",
+                    "Your Draft Proposal",
+                    "Why Flagged",
+                    "Risk Type",
+                    "Affected Districts & Areas",
+                ],
+                column_config={
+                    "Reviewer Decision": st.column_config.SelectboxColumn(
+                        "Reviewer Decision",
+                        options=["Pending", "Confirmed Conflict", "False Positive", "Needs Context"],
+                        required=True,
+                    ),
+                    "Reviewer Note": st.column_config.TextColumn("Reviewer Note"),
+                },
+                key=f"review_editor_{profile_id}",
+            )
+            for idx, row in edited_df.iterrows():
+                reviewer_feedback[int(idx)] = {
+                    "status": str(row.get("Reviewer Decision", "Pending")),
+                    "note": str(row.get("Reviewer Note", "")),
+                }
+
+            export_col1, export_col2, export_col3 = st.columns(3)
+            with export_col1:
+                st.download_button(
+                    "Download Diff (CSV)",
+                    data=edited_df.to_csv(index=False).encode("utf-8"),
+                    file_name=f"{profile_id}_policy_screening_diff.csv",
+                    mime="text/csv",
+                    key=f"diff_csv_{profile_id}",
+                )
+            with export_col2:
+                json_payload = {**impact_result, "reviewer_feedback": reviewer_feedback}
+                st.download_button(
+                    "Download Report (JSON)",
+                    data=json.dumps(json_payload, ensure_ascii=False, indent=2).encode("utf-8"),
+                    file_name=f"{profile_id}_policy_screening_report.json",
+                    mime="application/json",
+                    key=f"diff_json_{profile_id}",
+                )
+            with export_col3:
+                from utils.policy_brief_generator import build_policy_brief_pdf
+
+                st.download_button(
+                    "Download Policy Brief (PDF)",
+                    data=build_policy_brief_pdf(impact_result, reviewer_feedback=reviewer_feedback),
+                    file_name=f"{profile_id}_policy_screening_brief.pdf",
+                    mime="application/pdf",
+                    key=f"policy_brief_{profile_id}",
+                )
+        else:
+            st.info("No candidate differences were detected by the current heuristics.")
+            from utils.policy_brief_generator import build_policy_brief_pdf
+
+            st.download_button(
+                "Download Policy Brief (PDF)",
+                data=build_policy_brief_pdf(impact_result),
+                file_name=f"{profile_id}_policy_screening_brief.pdf",
+                mime="application/pdf",
+                key=f"policy_brief_{profile_id}",
+            )
+
+        with st.expander("Raw screening JSON"):
+            st.json(impact_result)
 
 
 def _df_hash(df: pd.DataFrame) -> bytes:
@@ -932,7 +1568,7 @@ def create_distribution_plot(data: List, title: str, xlabel: str):
     fig = go.Figure()
     fig.add_trace(go.Histogram(x=data, nbinsx=30, name='Distribution'))
     fig.add_vline(x=mean, line_dash="dash", line_color="red", annotation_text=f"Mean: {mean:.2f}")
-    fig.add_vline(x=mean-std, line_dash="dot", line_color="orange", annotation_text=f"±1 SD")
+    fig.add_vline(x=mean-std, line_dash="dot", line_color="orange", annotation_text="±1 SD")
     fig.add_vline(x=mean+std, line_dash="dot", line_color="orange")
     
     fig.update_layout(
@@ -1270,7 +1906,41 @@ def main():
         unsafe_allow_html=True,
     )
     
-    # Language selection in sidebar
+    # Domain-first landing screen before showing domain-specific UI/jargon
+    active_domain = st.session_state.get("active_domain")
+    if active_domain not in DOMAIN_PROFILES:
+        _render_domain_landing_screen()
+        return
+
+    # Sidebar workspace switcher
+    st.sidebar.title("Workspace")
+    if st.sidebar.button("← All Workspaces", key="back_to_landing", width="stretch"):
+        st.session_state["active_domain"] = None
+        st.rerun()
+
+    domain_labels = {
+        "up_state_policy": "UP State Governance",
+        "psu_regulatory": "PSU & Regulatory Orders",
+        "diplomacy": "Bilateral Diplomacy",
+    }
+    domain_ids = [d for d in ("up_state_policy", "psu_regulatory", "diplomacy") if d in DOMAIN_PROFILES]
+    current_idx = domain_ids.index(active_domain) if active_domain in domain_ids else 0
+    selected_domain_label = st.sidebar.selectbox(
+        "Switch workspace",
+        [domain_labels[domain_id] for domain_id in domain_ids],
+        index=current_idx,
+        key="domain_profile_selector",
+    )
+    selected_domain = domain_ids[[domain_labels[domain_id] for domain_id in domain_ids].index(selected_domain_label)]
+    if selected_domain != active_domain:
+        st.session_state["active_domain"] = selected_domain
+        st.rerun()
+
+    if selected_domain != "diplomacy":
+        _render_experimental_profile_mode(selected_domain)
+        return
+
+    # Language selection (diplomacy workspace only — avoids cluttering UP/PSU views)
     col1, col2 = st.columns([0.85, 0.15])
     with col2:
         language = st.selectbox(
@@ -1767,7 +2437,7 @@ def main():
     # PAGE 2: STRATEGIC SHIFT ANALYSIS
     # =====================================================================
     elif page == lang["strategic_shift"]:
-        st.header(f"Economic vs Security: Detailed Breakdown")
+        st.header("Economic vs Security: Detailed Breakdown")
         render_page_scaffold(
             question=f"How strongly does the corpus support a shift between economic and security focus for {country1_name}-{country2_name}?",
             run_meta=run_meta,
@@ -2055,9 +2725,9 @@ def main():
     # PAGE 3: TONE & SENTIMENT ANALYSIS
     # =====================================================================
     elif page == lang["tone_sentiment"]:
-        st.header(f"Tone & Mood Analysis")
+        st.header("Tone & Mood Analysis")
         render_page_scaffold(
-            question=f"How does tone evolve over time, and which document excerpts substantiate that tone profile?",
+            question="How does tone evolve over time, and which document excerpts substantiate that tone profile?",
             run_meta=run_meta,
             exploratory_mode=exploratory_mode,
         )
@@ -2371,9 +3041,9 @@ def main():
     # PAGE 4: THEMATIC ANALYSIS
     # =====================================================================
     elif page == lang["thematic"]:
-        st.header(f"Topics & Themes")
+        st.header("Topics & Themes")
         render_page_scaffold(
-            question=f"Which strategic themes are credible, and what exemplar documents support each theme?",
+            question="Which strategic themes are credible, and what exemplar documents support each theme?",
             run_meta=run_meta,
             exploratory_mode=exploratory_mode,
         )
@@ -2410,7 +3080,7 @@ def main():
         
         # Display discovered themes in a better format
         st.subheader("Discovered Themes")
-        st.markdown(f"*The computer found these topic groups automatically by reading all the documents:*")
+        st.markdown("*The computer found these topic groups automatically by reading all the documents:*")
         
         # Create better layout for themes
         for i, (topic_id, words) in enumerate(sorted(analysis['overall_themes'].items())):
@@ -2442,7 +3112,7 @@ def main():
                 counts = df_themes[topic_col].value_counts(normalize=True)
                 if len(counts) > 1:
                     entropy_val = float(stats.entropy(counts))
-                    max_entropy = float(pd.Series([1 / len(counts)] * len(counts)).pipe(lambda s: stats.entropy(s)))
+                    max_entropy = float(stats.entropy([1 / len(counts)] * len(counts)))
                     theme_balance = (entropy_val / max_entropy) if max_entropy > 0 else 0.0
 
         q1, q2, q3 = st.columns(3)
@@ -2554,9 +3224,9 @@ def main():
     # PAGE 5: YEAR EXPLORER
     # =====================================================================
     elif page == lang["time_machine"]:
-        st.header(f"Year-by-Year Explorer")
+        st.header("Year-by-Year Explorer")
         render_page_scaffold(
-            question=f"What changed between years in diplomatic language and focus signals?",
+            question="What changed between years in diplomatic language and focus signals?",
             run_meta=run_meta,
             exploratory_mode=exploratory_mode,
         )
@@ -2668,7 +3338,7 @@ def main():
             
             # Show key documents from this year
             st.subheader("Documents from This Year")
-            for idx, row in year_data.iterrows():
+            for _idx, row in year_data.iterrows():
                 title_text = str(row.get('title', 'Document') or 'Document')
                 expander_label = f"{title_text[:60]}..." if len(title_text) > 60 else title_text
                 with st.expander(expander_label):
@@ -2698,9 +3368,9 @@ def main():
     # PAGE 6: SEARCH & EXPLORE
     # =====================================================================
     elif page == lang["search_explore"]:
-        st.header(f"Keyword Search")
+        st.header("Keyword Search")
         render_page_scaffold(
-            question=f"Where exactly does a keyword/phrase appear, and in which sources, with traceable context?",
+            question="Where exactly does a keyword/phrase appear, and in which sources, with traceable context?",
             run_meta=run_meta,
             exploratory_mode=exploratory_mode,
         )
@@ -2769,7 +3439,7 @@ def main():
                 st.subheader(f"Documents Mentioning '{search_term}'")
                 st.info(f"Found in {len(matching_docs)} documents")
                 
-                for idx, row in matching_docs.head(10).iterrows():
+                for _idx, row in matching_docs.head(10).iterrows():
                     with st.expander(f"{row['title']} ({row['year']})"):
                         st.write(f"**Date:** {row['date']}")
                         st.write(f"**Location:** {row['location']}")

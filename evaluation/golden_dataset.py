@@ -15,7 +15,6 @@ with numbers, not feelings.
 
 import json
 import logging
-from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 from collections import Counter
 
@@ -490,7 +489,7 @@ class F1Evaluator:
         return correct / len(self.gold) if self.gold else 0.0
 
     def macro_f1(self) -> float:
-        return float(np.mean([self.f1(l) for l in self.LABELS]))
+        return float(np.mean([self.f1(label) for label in self.LABELS]))
 
     def confusion_matrix(self) -> pd.DataFrame:
         """Return a label × label confusion matrix as a DataFrame."""

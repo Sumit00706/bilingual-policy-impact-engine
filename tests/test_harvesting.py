@@ -4,13 +4,10 @@ Unit tests for Unified Multi-Source Harvester Package
 
 import tempfile
 from pathlib import Path
-import pytest
-import pandas as pd
 
-from scrapers.harvesting.base_provider import HarvestedCandidate, BaseDiscoveryProvider
+from scrapers.harvesting.base_provider import HarvestedCandidate
 from scrapers.harvesting.deduplication import DeduplicationEngine
 from scrapers.harvesting.providers.wayback_cdx import WaybackCDXProvider
-from scrapers.harvesting.providers.ministry_archives import MinistryArchiveProvider
 from scrapers.harvesting.unified_harvester import UnifiedHarvester
 
 

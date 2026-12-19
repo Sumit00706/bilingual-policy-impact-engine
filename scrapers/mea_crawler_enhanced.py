@@ -6,13 +6,11 @@ Includes robust error handling, retries, and rate limiting
 
 import requests
 from bs4 import BeautifulSoup
-import pandas as pd
 from datetime import datetime
 import logging
 import time
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional
 import json
-import re
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -291,6 +289,6 @@ if __name__ == "__main__":
         crawler.documents = docs
         crawler.save_to_cache("mea_cache.json")
     
-    print(f"\nMEA Crawler Report:")
+    print("\nMEA Crawler Report:")
     print(f"Documents: {len(crawler.documents)}")
     print(f"Errors: {crawler.get_error_report()}")

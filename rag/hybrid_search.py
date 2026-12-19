@@ -19,7 +19,6 @@ import re
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
-import numpy as np
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

@@ -20,8 +20,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Dict, Tuple
 
 import pandas as pd
 import requests

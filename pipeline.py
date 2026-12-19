@@ -1,7 +1,6 @@
 """Main pipeline — loads data, runs analysis, exports results"""
 
 import sys
-import os
 from pathlib import Path
 import logging
 import pandas as pd
@@ -82,14 +81,14 @@ def run_full_pipeline(include_tone: bool = True):
         logger.info("\n[STEP 2] Preprocessing documents...")
         preprocessor = Preprocessor()
         processed_df = preprocessor.process_dataframe(df, content_column='content')
-        logger.info(f" Preprocessing complete")
+        logger.info(" Preprocessing complete")
         logger.info(f"  Documents processed: {len(processed_df)}")
         
         # Step 3: Strategic Shift Analysis
         logger.info("\n[STEP 3] Analyzing strategic shift...")
         shift_analyzer = StrategicShiftAnalyzer()
         shift_report, scored_df, yearly_df = shift_analyzer.generate_shift_report(processed_df)
-        logger.info(f" Strategic shift analysis complete")
+        logger.info(" Strategic shift analysis complete")
         logger.info(f"  Crossover year: {shift_report['crossover_year']}")
         logger.info(f"  Overall trend: {shift_report['trend']}")
         
@@ -98,7 +97,7 @@ def run_full_pipeline(include_tone: bool = True):
             logger.info("\n[STEP 4] Analyzing tone and sentiment (Legacy Heuristic Baseline)...")
             tone_analyzer = ToneAnalyzer()
             tone_df = tone_analyzer.process_dataframe(processed_df, text_column='cleaned')
-            logger.info(f" Tone analysis complete")
+            logger.info(" Tone analysis complete")
             tone_dist = tone_analyzer.get_tone_distribution(tone_df)
             sentiment_dist = tone_analyzer.get_sentiment_distribution(tone_df)
             logger.info(f"  Tone distribution: {tone_dist}")
@@ -128,7 +127,7 @@ def run_full_pipeline(include_tone: bool = True):
             processed_df,
             text_column='cleaned'
         )
-        logger.info(f" Thematic analysis complete")
+        logger.info(" Thematic analysis complete")
         logger.info(f"  Topics discovered: {theme_analysis['n_topics']}")
         
         # Step 6: Compile Results

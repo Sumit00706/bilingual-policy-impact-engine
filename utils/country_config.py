@@ -3,6 +3,7 @@ Country Configuration System
 Defines all countries and their diplomatic ministry details
 """
 
+
 # Country Definitions
 COUNTRIES = {
     'india': {
@@ -130,6 +131,12 @@ TONE_INDICATORS = {
         'mutual respect', 'understanding'
     ]
 }
+
+def get_domain_profile(profile_id: str = 'diplomacy') -> dict:
+    """Backward-compatible lookup for the central domain profile registry."""
+    from utils.domain_config import get_domain_profile as resolve_profile
+
+    return resolve_profile(profile_id)
 
 
 def get_country_pair_label(country_pair: tuple) -> str:

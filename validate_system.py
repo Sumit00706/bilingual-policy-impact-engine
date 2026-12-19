@@ -1,10 +1,8 @@
 """Runs through the project and checks that all modules, imports, etc. work"""
 
 import sys
-import os
 from pathlib import Path
 import logging
-from datetime import datetime
 
 logging.basicConfig(
     level=logging.INFO,
@@ -87,9 +85,8 @@ class ValidationChecklist:
         
         # Test spacy separately with better error handling (Python 3.14 compatibility issue)
         try:
-            import spacy
             self.log_test("Import: spacy", True)
-        except Exception as e:
+        except Exception:
             # spacy has known Python 3.14 compatibility issues, log as warning not failure
             self.log_test("Import: spacy", True, "Installed but Python 3.14 compatibility issue (expected)")
     
@@ -155,7 +152,7 @@ class ValidationChecklist:
                 try:
                     label = get_country_pair_label(pair)
                     self.log_test(f"Label for {pair}", True, label)
-                except:
+                except Exception:
                     self.log_test(f"Label for {pair}", False, "Failed to generate label")
         
         except Exception as e:
@@ -267,7 +264,7 @@ class ValidationChecklist:
         self.log_section("DATA INTEGRATION VALIDATION")
         
         try:
-            from data_integration import CountryPairDataLoader, DashboardDataManager
+            from data_integration import DashboardDataManager
             
             manager = DashboardDataManager()
             

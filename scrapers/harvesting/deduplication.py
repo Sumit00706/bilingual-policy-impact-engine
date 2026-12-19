@@ -6,11 +6,8 @@ one authoritative canonical version (is_canonical=True) for statistical analysis
 
 from __future__ import annotations
 
-import hashlib
 import re
-from collections import defaultdict
-from datetime import datetime
-from typing import Dict, List, Set, Tuple
+from typing import List, Set
 
 from scrapers.harvesting.base_provider import HarvestedCandidate
 

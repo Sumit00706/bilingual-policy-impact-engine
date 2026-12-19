@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import List, Tuple
-from urllib.parse import quote, urljoin
+from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 

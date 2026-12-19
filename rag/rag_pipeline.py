@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
-import numpy as np
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -49,6 +48,7 @@ class RAGPipeline:
         chunk_size: int = 1500,
         chunk_overlap: int = 150,
         persist_dir: Optional[str] = None,
+        domain_label: str = "diplomatic",
     ):
         from .chunker import DocumentChunker
         from .embeddings import EmbeddingManager
@@ -57,21 +57,23 @@ class RAGPipeline:
         from .citation_layer import CitationLayer
 
         self.llm_backend = (llm_backend or os.getenv("LLM_BACKEND", "none")).lower()
+        self.domain_label = (domain_label or "diplomatic").strip()
+        self._embedding_backend_configured = embedding_backend or os.getenv("EMBEDDING_BACKEND")
+        self._base_persist_dir = persist_dir or str(Path(__file__).parent.parent / "data" / "vector_db")
 
         # Components
         self.chunker = DocumentChunker(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         self.embedding_mgr = EmbeddingManager(backend=embedding_backend)
 
-        _persist = persist_dir or str(Path(__file__).parent.parent / "data" / "vector_db")
         self.vector_store = VectorStore(
-            persist_directory=_persist,
+            persist_directory=self._base_persist_dir,
             embedding_dimension=self.embedding_mgr.dimension,
         )
         self.hybrid_search = HybridSearchEngine(
             vector_store=self.vector_store,
             embedding_manager=self.embedding_mgr,
         )
-        self.citation_layer = CitationLayer()
+        self.citation_layer = CitationLayer(domain_label=self.domain_label)
 
         # LLM client (lazy init)
         self._llm_client = None
@@ -79,6 +81,59 @@ class RAGPipeline:
         logger.info(
             f"RAGPipeline initialised — LLM: {self.llm_backend}, "
             f"Embeddings: {self.embedding_mgr.backend} ({self.embedding_mgr.dimension}-d)"
+        )
+
+    def _configure_embedding_for_dataframe(self, df: pd.DataFrame, text_col: str) -> None:
+        """Select multilingual embeddings for bilingual corpora without mixing vector indexes."""
+        from .embeddings import (
+            EmbeddingManager,
+            detect_text_languages,
+            select_embedding_backend,
+        )
+        from .hybrid_search import HybridSearchEngine
+        from .vector_store import VectorStore
+
+        if text_col not in df.columns:
+            return
+
+        languages = detect_text_languages(df[text_col].fillna("").astype(str).tolist())
+        if "language" in df.columns:
+            declared = {
+                str(language).strip().lower()
+                for language in df["language"].dropna().unique()
+                if str(language).strip()
+            }
+            if "hin" in declared or "hindi" in declared:
+                declared.add("hi")
+            languages.update(declared)
+
+        backend = select_embedding_backend(
+            languages,
+            configured_backend=self._embedding_backend_configured,
+        )
+        if backend == self.embedding_mgr.backend:
+            return
+        if backend != "multilingual":
+            return
+
+        self.embedding_mgr = EmbeddingManager(backend=backend)
+        base_path = Path(self._base_persist_dir)
+        multilingual_path = (
+            Path(":memory:")
+            if self._base_persist_dir == ":memory:"
+            else base_path.with_name(f"{base_path.name}_multilingual")
+        )
+        self.vector_store = VectorStore(
+            persist_directory=str(multilingual_path),
+            embedding_dimension=self.embedding_mgr.dimension,
+        )
+        self.hybrid_search = HybridSearchEngine(
+            vector_store=self.vector_store,
+            embedding_manager=self.embedding_mgr,
+        )
+        logger.info(
+            "Bilingual corpus detected; using isolated multilingual index at %s",
+            multilingual_path,
         )
 
     # ══════════════════════════════════════════════════════════════════
@@ -91,6 +146,8 @@ class RAGPipeline:
         Returns summary stats.
         """
         t0 = time.time()
+
+        self._configure_embedding_for_dataframe(df, text_col)
 
         # 1. Chunk
         chunks = self.chunker.chunk_dataframe(df, text_col=text_col)
@@ -195,12 +252,18 @@ class RAGPipeline:
                     "source": c.source,
                     "relevance": c.relevance_score,
                     "excerpt": c.excerpt,
+                    "document_number": c.document_number,
+                    "department": c.department,
+                    "date": c.document_date,
+                    "page_number": c.page_number,
+                    "paragraph_offset": c.paragraph_offset,
                 }
                 for c in cited_answer.citations
             ],
             "confidence": cited_answer.confidence,
             "is_grounded": cited_answer.is_grounded,
             "warning": cited_answer.warning,
+            "human_review_required": cited_answer.human_review_required,
             "search_mode": search_mode,
             "n_results_retrieved": len(search_results),
             "latency_ms": latency,

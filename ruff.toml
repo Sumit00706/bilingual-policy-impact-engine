@@ -1,0 +1,17 @@
+exclude = ["archive"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+"data_integration.py" = ["E402"]
+"pipeline.py" = ["E402"]
+"dashboard/page_renderers.py" = ["F841"]
+"scrapers/harvesting/providers/ministry_archives.py" = ["F841"]
+"scrapers/harvesting/providers/security_archives.py" = ["F841"]
+"test_crawlers.py" = ["F841"]
+"utils/decision_options.py" = ["F403"]
+"utils/pilot_validation.py" = ["F403"]
+"utils/policy_triggers.py" = ["F403"]
+"utils/quality_audit.py" = ["F403"]
+"utils/url_backfill.py" = ["F403"]

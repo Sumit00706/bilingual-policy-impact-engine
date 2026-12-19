@@ -24,7 +24,6 @@ from preprocessing.preprocessor import Preprocessor
 from analysis.strategic_shift_enhanced import StrategicShiftAnalyzer
 from analysis.tone_analyzer import ToneAnalyzer
 from analysis.thematic_clustering import ThematicAnalyzer
-from utils.helpers import save_analysis_results
 
 logging.basicConfig(
     level=logging.INFO,
@@ -297,7 +296,7 @@ class ScheduledUpdatePipeline:
         
         elif frequency == 'monthly':
             # Run on the first day of month
-            logger.info(f"Monthly schedule will be implemented based on specific requirements")
+            logger.info("Monthly schedule will be implemented based on specific requirements")
         
         return schedule
     

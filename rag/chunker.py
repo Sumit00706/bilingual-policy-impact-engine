@@ -11,7 +11,6 @@ Strategy:
 Each chunk retains metadata: source doc ID, page, year, title.
 """
 
-import re
 import logging
 from typing import Dict, List, Optional
 from dataclasses import dataclass, field
@@ -131,14 +130,37 @@ class DocumentChunker:
     def chunk_dataframe(self, df, text_col="content", id_col="title") -> List[DocumentChunk]:
         """Chunk every row in a DataFrame."""
         all_chunks: List[DocumentChunk] = []
+        provenance_fields = {
+            "document_id",
+            "order_number",
+            "go_number",
+            "circular_number",
+            "department",
+            "date",
+            "url",
+            "source_url",
+            "page_number",
+            "paragraph_offset",
+            "language",
+            "domain_profile",
+            "extraction_method",
+            "district",
+            "doc_type",
+        }
         for idx, row in df.iterrows():
             doc_id = f"doc_{idx:04d}"
+            extra_metadata = {
+                field: row[field]
+                for field in provenance_fields
+                if field in row and row[field] is not None
+            }
             chunks = self.chunk_document(
                 text=str(row.get(text_col, "")),
                 doc_id=doc_id,
                 doc_title=str(row.get(id_col, "")),
                 year=int(row["year"]) if "year" in row else 0,
                 source=str(row.get("source", "")),
+                extra_metadata=extra_metadata,
             )
             all_chunks.extend(chunks)
         logger.info(f"Chunked {len(df)} documents → {len(all_chunks)} chunks "
@@ -179,20 +201,39 @@ class DocumentChunker:
         return good
 
     def _merge_with_overlap(self, chunks: List[str]) -> List[str]:
-        """Add overlap between consecutive chunks."""
+        """Add overlap between consecutive chunks, snapping to sentence/word boundaries."""
         if len(chunks) <= 1:
             return chunks
+
+        def _snap_start(text: str) -> str:
+            for marker in (". ", "। ", "\n"):
+                pos = text.find(marker)
+                if 0 <= pos < len(text) - 20:
+                    return text[pos + len(marker):].lstrip()
+            space_pos = text.find(" ")
+            return text[space_pos + 1:].lstrip() if space_pos != -1 else text
+
+        def _snap_end(text: str, limit: int) -> str:
+            if len(text) <= limit:
+                return text
+            window = text[:limit]
+            for marker in (". ", "। ", "\n"):
+                pos = window.rfind(marker)
+                if pos > limit // 2:
+                    return window[: pos + len(marker)].strip()
+            space_pos = window.rfind(" ")
+            return window[:space_pos].strip() if space_pos > limit // 2 else window.strip()
 
         merged = [chunks[0]]
         for i in range(1, len(chunks)):
             prev = chunks[i - 1]
             curr = chunks[i]
-            # Prepend tail of previous chunk as overlap
-            overlap_text = prev[-self.chunk_overlap:] if len(prev) > self.chunk_overlap else prev
+            if len(prev) > self.chunk_overlap:
+                overlap_text = _snap_start(prev[-self.chunk_overlap:])
+            else:
+                overlap_text = prev
             overlapped = (overlap_text + " " + curr).strip()
-            # Trim if exceeds chunk_size
-            if len(overlapped) > self.chunk_size:
-                overlapped = overlapped[:self.chunk_size]
+            overlapped = _snap_end(overlapped, self.chunk_size)
             merged.append(overlapped)
 
         return merged

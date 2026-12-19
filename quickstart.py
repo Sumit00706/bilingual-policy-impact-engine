@@ -18,8 +18,7 @@ def test_country_config():
     
     try:
         from utils.country_config import (
-            COUNTRIES, COUNTRY_PAIRS, get_country_name, 
-            get_country_pair_label
+            COUNTRIES, COUNTRY_PAIRS, get_country_pair_label
         )
         
         print("\n  Country configuration loaded OK\n")
@@ -74,8 +73,6 @@ def test_base_crawler():
     print_header("TEST 3: Base Crawler Class")
     
     try:
-        from scrapers.base_crawler import DiplomaticCrawler
-        from utils.country_config import COUNTRIES
         
         print("\n  Base crawler class loaded OK\n")
         

@@ -1,0 +1,26 @@
+id,domain,language,text,label,predicted,notes
+UP-EVAL-001,up_state_policy,en,Micro enterprises in Agra may receive a 25 percent capital subsidy capped at 20 lakh rupees.,welfare_subsidy,welfare_subsidy,synthetic baseline
+UP-EVAL-002,up_state_policy,en,Beneficiaries must submit quarterly compliance audits and inspection reports within 30 days.,regulatory_compliance,regulatory_compliance,synthetic baseline
+UP-EVAL-003,up_state_policy,en,Farmers in Jhansi and Banda may apply for irrigation financial assistance and crop grants.,agriculture,agriculture,synthetic baseline
+UP-EVAL-004,up_state_policy,en,Nagar Nigam units in Varanasi shall complete smart city urban development milestones.,urban_development,urban_development,synthetic baseline
+UP-EVAL-005,up_state_policy,en,Registered MSME units in Kanpur Nagar may claim export technology upgrade incentives.,msme,msme,synthetic baseline
+UP-EVAL-006,up_state_policy,en,The Planning Department shall publish district expenditure dashboards every quarter.,planning,planning,synthetic baseline
+UP-EVAL-007,up_state_policy,hi,लघु उद्यमों को आर्थिक सहायता और अनुदान उपलब्ध कराया जाएगा।,welfare_subsidy,welfare_subsidy,synthetic Hindi
+UP-EVAL-008,up_state_policy,hi,सभी लाभार्थियों का अनिवार्य निरीक्षण और अनुपालन सत्यापन किया जाएगा।,regulatory_compliance,regulatory_compliance,synthetic Hindi
+UP-EVAL-009,up_state_policy,hi,किसान सूक्ष्म सिंचाई और फसल योजना हेतु सब्सिडी का लाभ ले सकते हैं।,agriculture,agriculture,synthetic Hindi
+UP-EVAL-010,up_state_policy,hi,आगरा नगर निगम को स्मार्ट सिटी कार्य की रिपोर्ट देनी होगी।,urban_development,urban_development,synthetic Hindi
+UP-EVAL-011,up_state_policy,hi,उत्तर प्रदेश एमएसएमई नीति के तहत सूक्ष्म उद्यमों को प्रोत्साहन मिलेगा।,msme,msme,synthetic Hindi
+UP-EVAL-012,up_state_policy,hi,राज्य योजना विभाग द्वारा तिमाही मूल्यांकन अनिवार्य है।,planning,planning,synthetic Hindi
+UP-EVAL-013,up_state_policy,en,Units failing mandatory fire inspection may not receive subsidy renewal.,regulatory_compliance,regulatory_compliance,synthetic baseline
+UP-EVAL-014,up_state_policy,en,Cold storage assistance up to 25 lakh rupees is available for farmer groups in Bareilly.,welfare_subsidy,welfare_subsidy,synthetic baseline
+UP-EVAL-015,up_state_policy,en,Digital seed subsidy verification prevents manual cash disbursement in Sitapur.,agriculture,welfare_subsidy,synthetic ambiguous
+PSU-EVAL-001,psu_regulatory,en,Utilities may recover approved capital expenditure for 400 kV transmission substations.,capex_infrastructure,capex_infrastructure,synthetic baseline
+PSU-EVAL-002,psu_regulatory,en,Licensees must meet particulate emission limits and environmental compliance norms.,tariff_environment_compliance,tariff_environment_compliance,synthetic baseline
+PSU-EVAL-003,psu_regulatory,en,CERC and CEA issued updated Electricity Act reporting procedures for generators.,power_regulation,power_regulation,synthetic baseline
+PSU-EVAL-004,psu_regulatory,en,Grid-connected solar and wind plants may receive renewable integration support.,renewables,renewables,synthetic baseline
+PSU-EVAL-005,psu_regulatory,en,Smart meter capital investment is recoverable over a 10 year implementation horizon.,capex_infrastructure,capex_infrastructure,synthetic baseline
+PSU-EVAL-006,psu_regulatory,en,Distribution utilities must meet a 29.9 percent renewable purchase obligation.,tariff_environment_compliance,tariff_environment_compliance,synthetic baseline
+PSU-EVAL-007,psu_regulatory,en,Green hydrogen plants receive transmission charge waivers under MNRE rules.,renewables,renewables,synthetic baseline
+PSU-EVAL-008,psu_regulatory,hi,सौर और पवन ऊर्जा परियोजनाओं के लिए पूंजीगत व्यय और पारेषण अवसंरचना का विस्तार होगा।,capex_infrastructure,capex_infrastructure,synthetic Hindi
+PSU-EVAL-009,psu_regulatory,hi,विद्युत अधिनियम के तहत पर्यावरण अनुपालन प्रमाणपत्र अनिवार्य है।,tariff_environment_compliance,tariff_environment_compliance,synthetic Hindi
+PSU-EVAL-010,psu_regulatory,en,Peak-hour tariff surcharges should not exceed 20 percent without CERC approval.,tariff_environment_compliance,power_regulation,synthetic ambiguous

@@ -6,7 +6,6 @@ from typing import List, Dict, Tuple
 import logging
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.decomposition import LatentDirichletAllocation
-from collections import Counter
 from scipy import sparse
 
 logging.basicConfig(level=logging.INFO)

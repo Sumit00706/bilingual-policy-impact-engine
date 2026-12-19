@@ -4,7 +4,6 @@ Fetches India-Japan joint statements and bilateral documents
 """
 
 import pandas as pd
-from datetime import datetime
 import logging
 from typing import List, Dict
 

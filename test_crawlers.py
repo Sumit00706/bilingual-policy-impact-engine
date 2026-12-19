@@ -9,11 +9,8 @@ sanity-check crawler imports and the end-to-end pipeline using real data.
 __test__ = False
 
 import sys
-import os
 from pathlib import Path
 import logging
-from typing import Dict, List, Tuple
-import json
 
 # Setup logging
 logging.basicConfig(
@@ -68,7 +65,7 @@ class CrawlerTestSuite:
         try:
             from scrapers.mea_crawler import MEACrawler
             mea = MEACrawler()
-            logger.info(f"✓ MEACrawler instantiated successfully")
+            logger.info("✓ MEACrawler instantiated successfully")
             self.crawler_status.setdefault('MEACrawler', {})['instantiation'] = 'PASS'
         except Exception as e:
             logger.error(f"✗ MEACrawler instantiation FAILED: {str(e)}")
@@ -77,7 +74,7 @@ class CrawlerTestSuite:
         try:
             from scrapers.mofa_crawler import MOFACrawler
             mofa = MOFACrawler()
-            logger.info(f"✓ MOFACrawler instantiated successfully")
+            logger.info("✓ MOFACrawler instantiated successfully")
             self.crawler_status.setdefault('MOFACrawler', {})['instantiation'] = 'PASS'
         except Exception as e:
             logger.error(f"✗ MOFACrawler instantiation FAILED: {str(e)}")
@@ -86,7 +83,7 @@ class CrawlerTestSuite:
         try:
             from scrapers.france_mfa_crawler_enhanced import FranceMFACrawler
             france_mfa = FranceMFACrawler()
-            logger.info(f"✓ FranceMFACrawler instantiated successfully")
+            logger.info("✓ FranceMFACrawler instantiated successfully")
             self.crawler_status.setdefault('FranceMFACrawler', {})['instantiation'] = 'PASS'
         except Exception as e:
             logger.error(f"✗ FranceMFACrawler instantiation FAILED: {str(e)}")
@@ -100,8 +97,7 @@ class CrawlerTestSuite:
         
         try:
             from utils.country_config import (
-                COUNTRIES, COUNTRY_PAIRS, get_country_name,
-                get_ministry_name, get_country_pair_label
+                COUNTRIES, COUNTRY_PAIRS, get_country_pair_label
             )
             
             logger.info(f"✓ Countries defined: {len(COUNTRIES)}")
@@ -196,7 +192,7 @@ class CrawlerTestSuite:
                         status == 'PASS' for status in v.values() if isinstance(status, str)
                     ))
         
-        logger.info(f"\nTest Results:")
+        logger.info("\nTest Results:")
         for crawler, status in self.crawler_status.items():
             if isinstance(status, dict):
                 all_pass = all(v == 'PASS' for v in status.values() if isinstance(v, str))

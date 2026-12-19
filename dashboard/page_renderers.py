@@ -656,13 +656,13 @@ def render_stats_page(ctx: Dict[str, Any]) -> None:
     render_page_exports = ctx["render_page_exports"]
     MIN_DOCS_SIGNIFICANCE = ctx["MIN_DOCS_SIGNIFICANCE"]
 
-    st.header(f"Statistical Checks")
+    st.header("Statistical Checks")
     render_page_scaffold(
-        question=f"Are observed shifts in diplomatic focus statistically significant across the bilateral corpus?",
+        question="Are observed shifts in diplomatic focus statistically significant across the bilateral corpus?",
         run_meta=run_meta,
         exploratory_mode=exploratory_mode,
     )
-    st.markdown(f"Are differences in signals likely to be meaningful, or could they be noise? These checks summarize the evidence.")
+    st.markdown("Are differences in signals likely to be meaningful, or could they be noise? These checks summarize the evidence.")
 
     if role_profile == "Think Tank":
         st.caption("Think Tank view: prioritize preferred test p-value, effect size, and coverage quality before publication.")

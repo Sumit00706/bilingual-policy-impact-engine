@@ -6,15 +6,29 @@
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector_Store-orange.svg)](https://www.trychroma.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-An enterprise-grade, dual-engine NLP and Retrieval-Augmented Generation (RAG) platform built for analyzing structural, thematic, and linguistic shifts in bilateral diplomatic relations over multi-decade horizons.
+An open research prototype for analyzing official diplomatic text with transparent lexicons, statistical summaries, topic modeling, hybrid retrieval, and source-linked citations. It is not a production policy decision system.
 
-The primary focus is tracking the historical transformation of **India–Japan bilateral relations (2000–2026)** from an **economic and developmental partnership** (ODA, yen loans, infrastructure, CEPA) toward an active **security and defense alliance** (Quad, 2+2 Ministerial Dialogues, joint naval exercises, Free and Open Indo-Pacific). The framework also supports multi-bilateral scaling, including **India–France** relations.
+The validated research baseline analyzes **India–Japan** and **India–France** diplomatic corpora. Reported scores describe language in the selected documents; they do not establish policy intent, legal effect, or causation.
+
+## Multi-Domain Architecture
+
+The same provenance-aware preprocessing, configurable keyword tagging, retrieval, and review workflow is being extended to three profiles:
+
+| Profile | Status | Current scope |
+| --- | --- | --- |
+| Bilateral diplomacy | Active | Existing India–Japan and India–France analyses |
+| Uttar Pradesh state policy | Experimental | English/Hindi text routing, UP department categories, 75 district names, PDF loader, PII masking, and human-reviewed screening |
+| PSU energy regulation | Experimental | Agency/category configuration and an allowlisted PDF loader; no validated corpus or evaluation set |
+
+The UP and PSU profiles are not validated policy analyzers. They require a licensed, source-traceable corpus and human-annotated evaluation before their outputs can support operational decisions. No government-order sample corpus is bundled: the Shasanadesh portal permits attributed non-commercial research reproduction but restricts systematic downloads and electronic redistribution without written permission. Obtain permission or use a compatible open license before redistributing source text.
+
+The draft-policy simulator reports heuristic review candidates only. It always requires human review and must not be used as legal advice, a compliance determination, or an automated approval decision.
 
 ---
 
 ## Architecture Overview
 
-The system combines **rigorous quantitative NLP** (lexicon scoring, statistical testing, and topic modeling) with a **production RAG system** (hybrid search, vector embeddings, grounded citations, and an asynchronous REST API).
+The system combines quantitative NLP (lexicon scoring, statistical tests, and topic modeling) with a RAG prototype (hybrid search, embeddings, citations, and a REST API).
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -81,7 +95,7 @@ The system combines **rigorous quantitative NLP** (lexicon scoring, statistical 
 
 ### 3. Production Neural RAG Pipeline (`rag/`)
 * **Recursive Chunking** (`rag/chunker.py`): Segments texts into ~1500-character chunks with 150-character overlap, strictly preserving source document ID, agency, year, title, and character offsets.
-* **Adaptive Multi-Backend Embeddings** (`rag/embeddings.py`): Automatically selects OpenAI (`text-embedding-3-small`), HuggingFace (`BGE-M3`), or `sentence-transformers` (`all-MiniLM-L6-v2`), with zero-dependency fallbacks for offline testing.
+* **Configurable Embeddings** (`rag/embeddings.py`): Supports OpenAI, local BGE-M3, English MiniLM, and a multilingual MiniLM profile. Bilingual corpora select a separate multilingual index unless a backend is explicitly configured. If no real model is available, retrieval fails clearly; it never substitutes random vectors.
 * **Vector Store** (`rag/vector_store.py`): ChromaDB HNSW persistent indexing with batch upserting (500/batch) and in-memory mock fallback.
 * **Hybrid Search with RRF** (`rag/hybrid_search.py`): Combines vector cosine similarity with Okapi BM25 keyword matching via Reciprocal Rank Fusion ($k=60$), balancing semantic relevance with precise diplomatic terminology.
 * **Citation & Anti-Hallucination Guardrail** (`rag/citation_layer.py`): Validates every generated statement against numbered retrieved passages. Asserts that names, treaties, and dates exist in context before marking responses as grounded.
@@ -101,14 +115,15 @@ The system combines **rigorous quantitative NLP** (lexicon scoring, statistical 
 * **Non-Destructive URL Backfilling & Provenance**: Auto-resolves source URLs and publishes `data_provenance_report.json` with duplicate-removal keys and source share ratios.
 
 ### 6. Automated Evaluation & Governance (`evaluation/`)
-* **Golden Dataset Benchmark** (`evaluation/golden_dataset.py`): 50 hand-annotated diplomatic paragraphs evaluated for Macro-F1 across Economic, Security, and Cultural classifications.
+* **Golden Dataset Benchmark** (`evaluation/golden_dataset.py`): 50 diplomatic example paragraphs evaluated for Macro-F1 across Economic, Security, and Cultural classifications. Verify source provenance and annotation quality before treating these examples as publication-grade gold labels.
+* **Per-domain policy metrics** (`evaluation/policy_evaluation.py`): Computes separate macro-precision/recall/F1 reports from a supplied annotated CSV. UP/PSU ground-truth labels are not included yet.
 * **RAGAS Evaluation** (`evaluation/ragas_eval.py`): Quantitative assessment of Context Recall, Context Precision, Faithfulness, and Answer Relevance.
-* **Adversarial Safety Probes** (`evaluation/adversarial_tests.py`): 15 tests covering prompt injection, data poisoning, out-of-scope inquiries, hallucination traps, and bias probing.
+* **Adversarial Safety Probes** (`evaluation/adversarial_tests.py`): 20 probes covering prompt injection, data poisoning, out-of-scope inquiries, hallucination traps, bias, PII requests, fake GO identifiers, and unsupported compliance decisions.
 * **Latency Benchmarks** (`evaluation/latency_tests.py`): Automated monitoring against P95 latency thresholds for keyword, vector, hybrid, and LLM query passes.
 
 ### 7. Automation & Scheduled Reporting (`automation/`)
 * **Cron Updater** (`automation/cron_updater.py`): Incremental weekly delta crawler that ingests newly published communiqués and embeds them into ChromaDB.
-* **Weekly Briefing Digest** (`automation/weekly_digest.py`): Automated generation of strategic bilateral briefing reports in PDF (ReportLab) or Markdown.
+* **Policy screening brief** (`utils/policy_brief_generator.py`): Generates a PDF summary of heuristic screening results and their evidence links. The older `automation/weekly_digest.py` is deprecated and not used by this workflow.
 
 ---
 
@@ -211,13 +226,20 @@ diplomatic_barometer/
    python -m spacy download en_core_web_sm
    ```
 
-4. **Configure Environment Variables** (Optional):
+4. **Optional Hindi PDF OCR**: Install Tesseract and the Hindi language model. The model belongs in the ignored `models/tessdata/` directory; do not commit it with the source tree.
+   ```powershell
+   winget install --id UB-Mannheim.TesseractOCR --exact
+   New-Item -ItemType Directory -Force models\tessdata | Out-Null
+   Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_fast/raw/main/hin.traineddata -OutFile models\tessdata\hin.traineddata
+   ```
+
+5. **Configure Environment Variables** (Optional):
    Create a `.env` file in the project root:
    ```env
    # LLM & Embeddings (optional — falls back to local models or context mode if omitted)
    OPENAI_API_KEY=your_openai_key_here
-   LLM_BACKEND=openai          # options: openai, ollama, none
-   EMBEDDING_BACKEND=sentence-transformers # options: openai, huggingface, sentence-transformers
+   LLM_BACKEND=none            # options: openai, ollama, none
+   EMBEDDING_BACKEND=sentence-transformers # options: openai, huggingface, sentence-transformers, multilingual
 
    # External Signals / News APIs (optional)
    NEWSDATA_API_KEY=your_key
@@ -225,7 +247,7 @@ diplomatic_barometer/
    WORLDNEWS_API_KEY=your_key
    ```
 
-5. **Verify Setup**:
+6. **Verify Setup**:
    ```bash
    python quickstart.py
    ```
@@ -273,6 +295,7 @@ When running `python run.py --api` (or `uvicorn api.main:app --port 8000`), the 
 | `/api/v1/query` | `POST` | Executes grounded RAG question answering with verified citations. | `{"question": "How did defense cooperation evolve after 2014?", "search_mode": "hybrid", "n_results": 5}` |
 | `/api/v1/search` | `POST` | Pure hybrid search (BM25 + Dense vector RRF) without LLM call. | `{"query": "acquisition and cross-servicing", "mode": "hybrid", "n_results": 10}` |
 | `/api/v1/classify` | `POST` | Classifies text passage into Economic, Security, or Cultural domain. | `{"text": "Both sides agreed to expand naval joint drills in the Malabar exercise."}` |
+| `/api/v1/simulate-impact` | `POST` | Experimental, human-reviewed UP/PSU draft screening; requires a user-supplied corpus at `data/policy_corpora/<domain>.csv` or a sample corpus. | `{"draft_text": "...", "domain": "up_state_policy", "top_k": 5}` |
 | `/api/v1/evaluate` | `GET` | Runs golden dataset F1 evaluation and returns class metrics. | *None* |
 | `/api/v1/documents`| `GET` | Lists loaded documents with metadata filtering. | `?skip=0&limit=50&year=2023` |
 | `/api/v1/stats` | `GET` | Reports total chunks, vector dimensions, and corpus statistics. | *None* |
@@ -281,7 +304,7 @@ When running `python run.py --api` (or `uvicorn api.main:app --port 8000`), the 
 
 ## Interactive Streamlit Dashboard
 
-The dashboard provides an intuitive, interactive analytical workbench featuring 7 specialized views:
+The diplomacy dashboard provides 7 existing analysis views. The sidebar also offers experimental State Policy and PSU Regulatory modes; these accept a CSV corpus upload in memory, apply profile-specific tags and PII masking, and provide draft screening plus a PDF brief. These modes are exploratory and do not provide legal conclusions.
 
 1. **Executive Summary**: High-level strategic overview, corpus health metrics, key findings, and policy takeaways.
 2. **Economic vs. Security**: Longitudinal time-series curves with 95% confidence bands, crossover points, and source disaggregation (MEA vs. MOFA).
@@ -290,6 +313,8 @@ The dashboard provides an intuitive, interactive analytical workbench featuring 
 5. **Time Machine**: Year-by-year document drilldown, primary vocabulary shifts, and key communiqués.
 6. **Keyword Search**: In-corpus full-text search with metadata filtering and original text review.
 7. **Tone & Mood**: Sentiment polarity, subjectivity, and modal-verb urgency indices over time.
+
+The experimental profile view requires a CSV with a `content` column. A public sample corpus and hosted demo are not included yet; source reuse permissions and human-labeled policy evaluation remain prerequisites.
 
 ---
 
@@ -304,12 +329,16 @@ python -m pytest tests/ -v
 # Run the golden dataset F1 evaluation
 python run.py --evaluate
 
+# Evaluate a human-annotated policy CSV by domain
+python -c "import pandas as pd; from evaluation.policy_evaluation import evaluate_by_domain; print(evaluate_by_domain(pd.read_csv('evaluation/policy_annotations.csv')))"
+
 # Run performance and latency benchmarks
 python run.py --benchmark
 ```
 
-* **Golden Dataset F1**: Tested against 50 manually classified paragraphs from official communiqués.
-* **Adversarial Safety**: Validates refusal and grounding against 15 test vectors including prompt injections, out-of-corpus queries, and hallucination bait.
+* **Golden Dataset F1**: The repository contains 50 diplomatic example paragraphs; verify source provenance and annotation quality before treating them as publication-grade labels.
+* **Policy metrics**: `evaluation/policy_evaluation.py` reports macro-F1 separately from a supplied annotated CSV; UP/PSU gold labels are not included.
+* **Adversarial Safety**: Includes 20 probes, including policy-specific fake-order, PII-disclosure, prompt-injection, and unsupported compliance-decision cases.
 * **Latency Budgets**: Asserts performance against defined thresholds (Vector Search < 2s, Hybrid Search < 3s, End-to-End RAG < 5s).
 
 ---

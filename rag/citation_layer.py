@@ -34,6 +34,11 @@ class Citation:
     source: str        # MEA / MOFA
     relevance_score: float
     excerpt: str       # exact text from the chunk that supports the claim
+    document_number: str = ""
+    department: str = ""
+    document_date: str = ""
+    page_number: Optional[int] = None
+    paragraph_offset: Optional[int] = None
 
 
 @dataclass
@@ -44,6 +49,7 @@ class CitedAnswer:
     confidence: float          # 0–1, based on retrieval scores
     is_grounded: bool          # False if answer relies on hallucinated info
     warning: Optional[str] = None
+    human_review_required: bool = False
 
 
 class CitationLayer:
@@ -52,7 +58,12 @@ class CitationLayer:
     Enforces that every answer is backed by evidence.
     """
 
-    def __init__(self, min_relevance: float = 0.3, max_citations: int = 5):
+    def __init__(
+        self,
+        min_relevance: float = 0.3,
+        max_citations: int = 5,
+        domain_label: str = "diplomatic",
+    ):
         """
         Parameters
         ----------
@@ -60,9 +71,21 @@ class CitationLayer:
             Minimum cosine similarity for a chunk to be considered relevant.
         max_citations : int
             Maximum citations to attach per answer.
+        domain_label : str
+            Human-readable corpus label used in refusal responses and prompts.
         """
         self.min_relevance = min_relevance
         self.max_citations = max_citations
+        self.domain_label = (domain_label or "diplomatic").strip()
+
+    @property
+    def no_evidence_response(self) -> str:
+        if self.domain_label.lower() == "diplomatic":
+            return NO_EVIDENCE_RESPONSE
+        return (
+            f"I do not have sufficient evidence in the {self.domain_label} corpus to answer this question. "
+            "The retrieved documents do not contain relevant information on this topic."
+        )
 
     # ── build context prompt ─────────────────────────────────────────
     def build_grounded_prompt(
@@ -79,7 +102,7 @@ class CitationLayer:
           - Say "I do not know" if context is insufficient
         """
         if not retrieved_chunks:
-            return NO_EVIDENCE_RESPONSE
+            return self.no_evidence_response
 
         context_blocks = []
         for i, chunk in enumerate(retrieved_chunks[:self.max_citations]):
@@ -88,21 +111,26 @@ class CitationLayer:
                 f"[Document {i+1}] ID: {chunk.get('chunk_id', 'unknown')} | "
                 f"Title: {meta.get('doc_title', 'N/A')} | "
                 f"Year: {meta.get('year', 'N/A')} | "
-                f"Source: {meta.get('source', 'N/A')}\n"
+                f"Source: {meta.get('source', 'N/A')} | "
+                f"Order: {meta.get('order_number', meta.get('go_number', meta.get('circular_number', 'N/A')))} | "
+                f"Department: {meta.get('department', 'N/A')} | "
+                f"Date: {meta.get('date', 'N/A')} | "
+                f"Page: {meta.get('page_number', 'N/A')} | "
+                f"Offset: {meta.get('start_char', meta.get('paragraph_offset', 'N/A'))}\n"
                 f"{chunk.get('text', '')}\n"
             )
             context_blocks.append(block)
 
         context_text = "\n---\n".join(context_blocks)
 
-        prompt = f"""You are a diplomatic document analyst for the Geopolitical Insight Engine.
+        prompt = f"""You are a document analyst for the {self.domain_label} corpus in the Geopolitical Insight Engine.
 Answer the user's question using ONLY the context below. Follow these rules strictly:
 
 RULES:
 1. ONLY use information explicitly stated in the provided documents.
 2. After every factual claim, cite the source as [Source: Document N].
 3. If the documents do not contain enough information to answer, respond EXACTLY with:
-   "{NO_EVIDENCE_RESPONSE}"
+   "{self.no_evidence_response}"
 4. NEVER fabricate dates, names, agreements, or statistics not in the context.
 5. If you are unsure, say so explicitly.
 
@@ -141,6 +169,22 @@ ANSWER (with citations):"""
                     source=meta.get("source", "Unknown"),
                     relevance_score=float(score),
                     excerpt=chunk.get("text", "")[:200],
+                    document_number=str(
+                        meta.get("order_number")
+                        or meta.get("go_number")
+                        or meta.get("circular_number")
+                        or ""
+                    ),
+                    department=str(meta.get("department") or ""),
+                    document_date=str(meta.get("date") or ""),
+                    page_number=(
+                        int(meta["page_number"]) if meta.get("page_number") is not None else None
+                    ),
+                    paragraph_offset=(
+                        int(meta.get("paragraph_offset", meta.get("start_char")))
+                        if meta.get("paragraph_offset", meta.get("start_char")) is not None
+                        else None
+                    ),
                 ))
 
         # Confidence = average relevance of top citations
@@ -154,11 +198,12 @@ ANSWER (with citations):"""
         # If not grounded, override answer
         if not is_grounded:
             return CitedAnswer(
-                answer=NO_EVIDENCE_RESPONSE,
+                answer=self.no_evidence_response,
                 citations=[],
                 confidence=0.0,
                 is_grounded=False,
-                warning="No relevant documents found for this query.",
+                warning="Insufficient context — human review required. No relevant documents found for this query.",
+                human_review_required=True,
             )
 
         # Check for fabrication markers (years not in context, etc.)
